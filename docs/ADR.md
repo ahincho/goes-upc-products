@@ -21,7 +21,7 @@ Registro de decisiones de arquitectura de la prueba técnica **Catálogo de Prod
 | [01](#adr-01--versión-de-nodejs) | Node.js 26 para desarrollo, compatible desde Node 22 | Aceptada |
 | [02](#adr-02--monorepo-con-pnpm-workspaces) | Monorepo con pnpm workspaces | Aceptada |
 | [03](#adr-03--postgresql-16-del-compose-entregado) | PostgreSQL 16 del compose entregado | Aceptada |
-| [04](#adr-04--orm-y-migraciones) | Prisma como ORM y migraciones | Propuesta |
+| [04](#adr-04--orm-y-migraciones) | TypeORM como ORM, con migraciones explícitas | Aceptada |
 | [05](#adr-05--carga-inicial-proceso-batch-con-staging-y-cuarentena) | Carga inicial: proceso batch con staging y cuarentena | Aceptada |
 | [06](#adr-06--manejo-de-errores) | Manejo de errores con filtro global y `requestId` | Aceptada |
 | [07](#adr-07--logging) | Logging estructurado a stdout; instrumentación con OpenTelemetry apagada por defecto | Aceptada (logs) · Propuesta (OpenTelemetry) |
@@ -30,7 +30,8 @@ Registro de decisiones de arquitectura de la prueba técnica **Catálogo de Prod
 | [10](#adr-10--modelo-de-datos-físico) | Modelo de datos físico | Propuesta |
 | [11](#adr-11--contrato-de-la-api) | Contrato de la API | Propuesta |
 | [12](#adr-12--arquitectura-del-frontend) | Arquitectura del frontend | Propuesta |
-| [13](#adr-13--estrategia-de-pruebas) | Estrategia de pruebas | Propuesta |
+| [13](#adr-13--estrategia-de-pruebas) | Pruebas con Vitest (runner de Nest 12) | Aceptada (runner) · Propuesta (cobertura) |
+| [14](#adr-14--nestjs-12-en-esm) | NestJS 12 en ESM, sin telemetría ni deploy de terceros | Aceptada |
 
 ---
 
@@ -54,7 +55,8 @@ La 20 está fuera de soporte; la 22 no está deprecada, pero ya está en manteni
 - Desarrollar con **Node 26** (la última LTS, instalada localmente).
 - Mantener el código **compatible con Node 22**: declarar `"engines": { "node": ">=22" }` en el `package.json` raíz y no usar APIs exclusivas de 24 o 26.
 - `.nvmrc` con `22` para indicar la versión mínima que funciona.
-- Antes de entregar, instalar dependencias y levantar el proyecto una vez con Node 22.
+- Antes de entregar, instalar dependencias y compilar el proyecto una vez con Node 22, dentro de un contenedor `node:22` para no tener que instalar otra versión localmente.
+- Versiones mínimas verificadas de las dependencias: pnpm 12 pide Node ≥18, Next.js 16.4 ≥20.9 y NestJS 12 ≥20. Todas funcionan con 22.
 
 **Alternativas descartadas**
 - Exigir 24 o 26: el evaluador podría no poder levantar el proyecto.
@@ -85,14 +87,21 @@ Un solo repositorio con **pnpm workspaces** (pnpm es el gestor de paquetes), sin
 ├─ .env                    valores de prueba (lo exige el PDF)
 ├─ .env.example
 ├─ ia/                     uso de IA (obligatorio): README.md, prompts/, planes/
-├─ observaciones/          observaciones del alcance
-├─ ADR.md                  este documento
-├─ package.json            scripts raíz y "engines"
-├─ pnpm-workspace.yaml
+├─ docs/
+│  ├─ ADR.md               este documento
+│  └─ observaciones/       observaciones del alcance
+├─ .gitattributes          LF en todo el repo
+├─ .nvmrc                  22
+├─ package.json            scripts raíz, "engines" y "packageManager"
+├─ pnpm-workspace.yaml     apps/* y allowBuilds
 └─ README.md
 ```
 
 - `take-home/` se conserva como el paquete original sin modificar y **se excluye con `.gitignore`** (contiene el PDF de la prueba, que no debe publicarse).
+- **pnpm 12** fijado con `"packageManager": "pnpm@12.15.0"`; el evaluador lo activa con `corepack enable` (Node 22 todavía incluye corepack).
+- pnpm 10+ bloquea los scripts de instalación de las dependencias: los permitidos o ignorados se declaran en `allowBuilds` del `pnpm-workspace.yaml` raíz (pnpm solo lee ese archivo en la raíz). Se prefieren dependencias sin compilación nativa (por ejemplo `bcryptjs` en lugar de `bcrypt`).
+- `.gitattributes` con `eol=lf`: evita que `core.autocrlf` convierta el CSV y el código a CRLF en Windows.
+- Next.js solo lee el `.env` de su propia carpeta, así que `apps/web/.env` contiene las variables del front; el `.env` de la raíz es el de la base de datos y la API.
 - No hay paquete compartido (`packages/`) al inicio: los tipos del contrato se definen en cada app. Se agrega `packages/contracts` solo si la duplicación se vuelve un problema.
 - Scripts raíz: `db:up`, `db:down`, `db:migrate`, `load`, `dev`, `dev:api`, `dev:web`, `build`, `test`, `lint`.
 
@@ -125,19 +134,22 @@ Ruta de actualización documentada: cambiar la imagen a `postgres:18-alpine`, aj
 
 ## ADR-04 · ORM y migraciones
 
-**Estado:** Propuesta (confirmar antes de empezar el desarrollo)
+**Estado:** Aceptada
 
 **Contexto**
-El PDF deja el ORM libre y pide que el modelo sea reproducible (migraciones o equivalente). Algunas reglas requieren SQL que los ORM no generan solos: `CHECK` del UPC y, si aplica, índices parciales.
+El PDF deja el ORM libre y pide que el modelo sea reproducible (migraciones o equivalente). Algunas reglas requieren SQL que los ORM no generan solos: `CHECK` del UPC y, si aplica, índices parciales. En la defensa habrá un cambio en vivo.
 
-**Decisión propuesta**
-**Prisma**: esquema declarativo, migraciones versionadas (`prisma migrate`) y tipos generados. Las restricciones `CHECK` se agregan editando el SQL de la migración generada.
+**Decisión**
+**TypeORM** con `@nestjs/typeorm` y el driver `pg`:
+- `synchronize: false`. El esquema se crea **solo** con migraciones versionadas en `apps/api/src/database/migrations/`, escritas con SQL explícito (`CHECK`, llaves foráneas, `timestamptz`, `ON CONFLICT`).
+- Un `DataSource` compartido entre la app y el CLI de TypeORM. Como el proyecto es ESM (ADR-14), el CLI se ejecuta con `tsx`.
+- Scripts: `pnpm db:migrate` (aplica), `pnpm db:migrate:revert` (revierte la última).
 
-**Alternativa**
-**TypeORM**: integración nativa con Nest (`@nestjs/typeorm`) y migraciones en TypeScript. Elegirla si se domina mejor: en la defensa habrá un cambio en vivo.
+**Alternativa descartada**
+**Prisma**: esquema declarativo y tipos generados, pero agrega un paso de generación (`prisma generate`) para el evaluador, y las restricciones `CHECK` hay que agregarlas a mano en el SQL de cada migración generada.
 
 **Consecuencias**
-Con Prisma, las migraciones se aplican con `pnpm db:migrate` y no se usa `synchronize`.
+El modelo físico (ADR-10) queda en SQL legible y defendible. Las consultas de la carga (ADR-05) se pueden escribir con el query builder o con SQL dentro de la misma transacción.
 
 ---
 
@@ -213,7 +225,7 @@ HU-02 CA10 pide devolver el mensaje técnico completo de los errores inesperados
 
 - Cada request recibe un `requestId` (header `X-Request-Id`, generado si no viene) que se devuelve en la respuesta y en los logs.
 - Errores inesperados (500): el cliente recibe un mensaje genérico con el `requestId`; el detalle completo (stack incluido) se registra en el log. Con `NODE_ENV=development` el detalle también se incluye en la respuesta.
-- Errores de Prisma conocidos se traducen: violación de `UNIQUE` → 409, registro inexistente → 404.
+- Errores conocidos de la base de datos se traducen: `QueryFailedError` con código `23505` (violación de `UNIQUE`) → 409, `23503` (llave foránea) → 400, `EntityNotFoundError` → 404.
 - Códigos: 400 validación, 401 sin token o token inválido, 403 rol insuficiente, 404 no existe, 409 UPC duplicado, 500 inesperado.
 - En el front, los errores se muestran junto al campo correspondiente (400) o como aviso con el `requestId` (500).
 
@@ -241,7 +253,7 @@ Se necesita poder diagnosticar errores y auditar operaciones. El PDF describe "u
 
 **Decisión: instrumentación con OpenTelemetry (si queda tiempo; si no, evolución)**
 - **OpenTelemetry** como capa de instrumentación, independiente del proveedor:
-  - API: `@opentelemetry/sdk-node` con auto-instrumentaciones de HTTP, Express y PostgreSQL (`@prisma/instrumentation` si se usa Prisma), cargado antes de `NestFactory.create`.
+  - API: `@opentelemetry/sdk-node` con auto-instrumentaciones de HTTP, Express y PostgreSQL (`@opentelemetry/instrumentation-pg`, que cubre el driver `pg` que usa TypeORM), cargado antes de `NestFactory.create`.
   - Front: el `instrumentation.ts` nativo de Next.js.
 - **Apagado por defecto:** el SDK solo se inicia si está definida `OTEL_EXPORTER_OTLP_ENDPOINT`. Sin esa variable el proyecto se levanta igual y la instrumentación no consume recursos.
 - **Nombres de servicio:** `OTEL_SERVICE_NAME=catalogo-api` y `catalogo-web`.
@@ -308,7 +320,7 @@ El PDF pide JWT HS256 y roles admin y manager, pero incluye prácticas inseguras
 | Secreto del JWT (SEC-01) | La API usa el secreto que envía el front en `X-Jwt-Secret` | La API firma y valida **solo** con su `JWT_SECRET`. `X-Jwt-Secret` se exige y se compara en tiempo constante; si no coincide, 401 |
 | Login (SEC-02) | `GET /auth/login?username=&password=` | Se mantiene el GET (con `Cache-Control: no-store`) y se agrega `POST /auth/login`, que es el que usa el front |
 | Expiración (SEC-03) | Sin expiración | Expira según `JWT_EXPIRES_IN` del `.env` (contradicción con el PDF documentada) |
-| Contraseñas (SEC-04) | Legibles desde la base de datos | Hash con bcrypt; soporte usa un comando de restablecimiento |
+| Contraseñas (SEC-04) | Legibles desde la base de datos | Hash con bcrypt (librería `bcryptjs`, sin compilación nativa); soporte usa un comando de restablecimiento |
 | Almacenamiento del token (SEC-05) | `localStorage` | `localStorage` (requisito), con CSP y sin `dangerouslySetInnerHTML` |
 | Token en escrituras (SEC-06) | En el body (`token`) | El guard acepta `Authorization: Bearer` **o** el campo `token` del body; el campo se elimina antes de validar el DTO |
 | Eliminar (SEC-07) | `GET /products/:id/delete` | `DELETE /products/:id` |
@@ -379,7 +391,8 @@ Cada desviación del PDF queda explicada en "Supuestos y decisiones" y se defien
 **Estado:** Propuesta · **Observaciones:** SEC-01, SEC-05, API-01
 
 **Decisión**
-- **Next.js (App Router) + TypeScript.** Las pantallas autenticadas son componentes cliente: el token vive en `localStorage`, que solo existe en el navegador.
+- **Next.js 16 (App Router) + TypeScript + Tailwind**, en el puerto 3001. Las pantallas autenticadas son componentes cliente: el token vive en `localStorage`, que solo existe en el navegador.
+- Como el navegador llama directamente a la API, la URL se lee de `NEXT_PUBLIC_API_URL` en `apps/web/.env`.
 - Pantallas: `/login`, `/products` (tabla con UpcDescription, UpcCode, Categoría, SubCategoría, fecha de alta y de modificación), `/products/[id]` (detalle), `/products/new` y `/products/[id]/edit` (formulario), confirmación antes de eliminar.
 - **Cliente HTTP único** (`lib/api.ts`) que agrega `Authorization`, `X-Jwt-Secret` y, en escrituras, el campo `token`; ante un 401 limpia la sesión y redirige a `/login`.
 - **Contexto de sesión** que decodifica el JWT para conocer el rol: el manager no ve crear, editar ni eliminar.
@@ -391,10 +404,34 @@ Cada desviación del PDF queda explicada en "Supuestos y decisiones" y se defien
 
 ## ADR-13 · Estrategia de pruebas
 
-**Estado:** Propuesta · **Historia:** HU-E1 (extra)
+**Estado:** Aceptada (runner) · Propuesta (cobertura) · **Historia:** HU-E1 (extra)
+
+**Contexto**
+HU-E1 pide "pruebas con Jest". NestJS 12 genera proyectos ESM con **Vitest** como runner por defecto; Jest sobre ESM requiere `--experimental-vm-modules` y configuración adicional de `ts-jest`, con riesgo de consumir tiempo de la prueba.
 
 **Decisión**
-- **Jest** (el que trae Nest), ejecutable con `pnpm test` desde la raíz.
+- **Vitest**, ejecutable con `pnpm test` desde la raíz. La API de pruebas es la misma de Jest (`describe`, `it`, `expect`, mocks con `vi.fn()` en lugar de `jest.fn()`), así que las pruebas se leen igual. Desviación de HU-E1 justificada en "Supuestos y decisiones".
+- Alternativas descartadas: NestJS 11 en CommonJS con Jest (cumple la letra, pero con una versión anterior del framework) y Jest en modo ESM (frágil).
 - Mínimo requerido por HU-E1: campos obligatorios, UPC único, login y permisos por rol.
 - Además, por su valor en la defensa: el validador de filas del CSV (una prueba por cada tipo de problema de `observaciones/03-datos-csv.md`) y el serializador de fechas.
 - Pruebas unitarias de servicios y guards con el repositorio simulado; e2e con Supertest contra la base de datos del compose solo si sobra tiempo.
+
+---
+
+## ADR-14 · NestJS 12 en ESM
+
+**Estado:** Aceptada
+
+**Contexto**
+`nest new` (CLI 12) genera un proyecto ESM (`"type": "module"`, imports relativos con extensión `.js`, `import.meta.dirname` en lugar de `__dirname`), con Vitest y oxlint. Además agrega por defecto `@nestjs/observe` (envía trazas, logs y errores a un servicio externo) y `@nestjs/mau` (despliegue en la nube de Nest).
+
+**Decisión**
+- Usar **NestJS 12** tal como lo genera el CLI: ESM, Vitest (ADR-13) y oxlint.
+- **Quitar `@nestjs/observe` y `@nestjs/mau`**: la telemetría no debe salir hacia un tercero sin una decisión explícita (la observabilidad se resuelve con OpenTelemetry en el ADR-07, independiente del proveedor) y el despliegue está fuera del alcance.
+- La API escucha en `API_PORT` (3000 por defecto).
+
+**Alternativa descartada**
+NestJS 11 en CommonJS: más documentación disponible y Jest por defecto, pero es la versión anterior del framework.
+
+**Consecuencias**
+Las librerías se eligen verificando su compatibilidad con ESM. El CLI de TypeORM se ejecuta con `tsx` (ADR-04).

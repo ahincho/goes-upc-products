@@ -9,7 +9,7 @@
 | Tipo | Entorno · Contradicción |
 | Severidad | Media |
 | Fuente | PDF §2 ("Node.js 20 LTS o 22 LTS"); `ADR.md` §1; máquina local con `v26.13.0` |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | ENV-04 |
 
 **Qué pide o contiene la fuente**
@@ -38,7 +38,7 @@ El evaluador preparó su equipo según el PDF (20 o 22). Si el proyecto usa APIs
 B (y C si sobra tiempo). Actualizar el ADR con la justificación y la tabla de soporte.
 
 **Decisión final**
-_Pendiente._
+Opción B (2026-12-01): desarrollo en Node 26, `engines: ">=22"` y `.nvmrc` con 22; prueba con un contenedor `node:22` antes de entregar. Reflejada en [ADR-01](../ADR.md#adr-01--versión-de-nodejs) y en el `package.json` raíz.
 
 ---
 
@@ -49,7 +49,7 @@ _Pendiente._
 | Tipo | Entorno · Contradicción |
 | Severidad | Media |
 | Fuente | PDF §3 ("PostgreSQL usando el docker-compose.yml entregado"); README entregado ("puedes copiarlo y extenderlo"); `ADR.md` §3 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | ENV-04 |
 
 **Qué pide o contiene la fuente**
@@ -68,7 +68,7 @@ El stack obligatorio exige usar el `docker-compose.yml` entregado (`postgres:16-
 A. No aporta nada funcional a la prueba y agrega riesgo frente a un requisito explícito.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): se mantiene `postgres:16-alpine` del compose entregado. Ruta de actualización a la 18 en [ADR-03](../ADR.md#adr-03--postgresql-16-del-compose-entregado).
 
 ---
 

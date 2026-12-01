@@ -96,8 +96,8 @@ Registro de contradicciones, riesgos, ambigüedades y problemas de datos encontr
 
 | ID | Observación | Tipo | Severidad | Estado |
 |---|---|---|---|---|
-| ENV-01 | Node.js: el PDF pide 20 o 22, el ADR propone 24 o 26 | Entorno · Contradicción | Media | Pendiente |
-| ENV-02 | PostgreSQL: el compose entregado usa 16, el ADR propone 18 | Entorno · Contradicción | Media | Pendiente |
+| ENV-01 | Node.js: el PDF pide 20 o 22, el ADR propone 24 o 26 | Entorno · Contradicción | Media | Decidida |
+| ENV-02 | PostgreSQL: el compose entregado usa 16, el ADR propone 18 | Entorno · Contradicción | Media | Decidida |
 | ENV-03 | Hora límite: 10:00 p. m. de El Salvador = 11:00 p. m. de Perú | Info | Alta | Pendiente |
 | ENV-04 | El evaluador debe poder levantar todo sin configurar nada | Entorno | Media | Pendiente |
 | ENV-05 | No publicar el PDF de la prueba en el repositorio público | Info | Baja | Pendiente |
