@@ -10,12 +10,13 @@ export function configureApp(app: INestApplication): void {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
 
   app.use(requestIdMiddleware);
-  // Solo el origen del front, con los headers que usa (SEC-11).
+  // Solo el origen del front (SEC-11), con credenciales para que el navegador envíe la cookie de sesión.
   app.enableCors({
     origin: config.get('CORS_ORIGIN', { infer: true }),
-    allowedHeaders: ['Authorization', 'Content-Type', 'X-Jwt-Secret', 'X-Request-Id'],
+    credentials: true,
+    allowedHeaders: ['Content-Type', 'X-Request-Id'],
     exposedHeaders: ['X-Request-Id'],
   });
   app.useGlobalPipes(createValidationPipe());
-  app.useGlobalFilters(new AllExceptionsFilter(config.get('NODE_ENV', { infer: true }) === 'development'));
+  app.useGlobalFilters(new AllExceptionsFilter());
 }

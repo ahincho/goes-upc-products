@@ -4,11 +4,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import { useSession } from '@/components/session-provider';
-import { readSession } from '@/lib/session';
 
 /** Pantallas autenticadas: sin sesión vuelven al login (HU-03 CA6). */
 export default function ProtectedLayout({ children }: { children: ReactNode }) {
-  const { user, logout } = useSession();
+  const { user, logout, refresh } = useSession();
   const router = useRouter();
 
   useEffect(() => {
@@ -16,13 +15,14 @@ export default function ProtectedLayout({ children }: { children: ReactNode }) {
   }, [user, router]);
 
   // El botón «Atrás» puede restaurar la página desde la caché del navegador sin volver a montarla.
+  // Se vuelve a preguntar a la API: si la sesión ya se cerró, user pasa a null y el efecto de arriba redirige.
   useEffect(() => {
-    const recheck = () => {
-      if (!readSession()) router.replace('/login');
+    const recheck = (event: PageTransitionEvent) => {
+      if (event.persisted) void refresh();
     };
     window.addEventListener('pageshow', recheck);
     return () => window.removeEventListener('pageshow', recheck);
-  }, [router]);
+  }, [refresh]);
 
   if (!user) return <p className="p-8 text-slate-500">Cargando…</p>;
 
@@ -39,8 +39,8 @@ export default function ProtectedLayout({ children }: { children: ReactNode }) {
             </span>
             <button
               type="button"
-              onClick={() => {
-                logout();
+              onClick={async () => {
+                await logout();
                 router.replace('/login');
               }}
               className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-100"

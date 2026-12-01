@@ -28,15 +28,15 @@ Registro de contradicciones, riesgos, ambigüedades y problemas de datos encontr
 
 | ID | Observación | Tipo | Severidad | Estado |
 |---|---|---|---|---|
-| SEC-01 | La API firma y valida el JWT con el secreto que envía el cliente | Seguridad | Crítica | Pendiente |
-| SEC-02 | Login por `GET` con usuario y contraseña en la URL | Seguridad | Alta | Pendiente |
+| SEC-01 | La API firma y valida el JWT con el secreto que envía el cliente | Seguridad | Crítica | Decidida |
+| SEC-02 | Login por `GET` con usuario y contraseña en la URL | Seguridad | Alta | Decidida |
 | SEC-03 | El token no expira (contradice `JWT_EXPIRES_IN=1h`) | Seguridad · Contradicción | Alta | Decidida |
 | SEC-04 | Contraseñas legibles desde la base de datos | Seguridad | Crítica | Pendiente |
-| SEC-05 | Token guardado en `localStorage` | Seguridad | Media | Pendiente |
-| SEC-06 | Token en el body para crear, editar y eliminar | Seguridad · Contradicción | Media | Pendiente |
+| SEC-05 | Token guardado en `localStorage` | Seguridad | Media | Decidida |
+| SEC-06 | Token en el body para crear, editar y eliminar | Seguridad · Contradicción | Media | Decidida |
 | SEC-07 | Eliminación con `GET /products/:id/delete` | Seguridad · Contradicción | Alta | Decidida |
-| SEC-08 | Mensaje técnico completo del error en la respuesta | Seguridad | Alta | Pendiente |
-| SEC-09 | Campos de auditoría enviados por el front | Seguridad | Media | Pendiente |
+| SEC-08 | Mensaje técnico completo del error en la respuesta | Seguridad | Alta | Decidida |
+| SEC-09 | Campos de auditoría enviados por el front | Seguridad | Media | Decidida |
 | SEC-10 | El login distingue "usuario no existe" de "contraseña incorrecta" | Seguridad | Media | Decidida |
 | SEC-11 | CORS abierto a cualquier origen | Seguridad | Media | Pendiente |
 | SEC-12 | El `.env` con secretos se sube al repositorio | Seguridad | Baja | Decidida |
@@ -45,11 +45,11 @@ Registro de contradicciones, riesgos, ambigüedades y problemas de datos encontr
 
 | ID | Observación | Tipo | Severidad | Estado |
 |---|---|---|---|---|
-| API-01 | Validar el UPC duplicado en el front descargando todo el catálogo | Ambigüedad · Seguridad | Media | Pendiente |
+| API-01 | Validar el UPC duplicado en el front descargando todo el catálogo | Ambigüedad · Seguridad | Media | Decidida |
 | API-02 | Formato de fecha exacto sin milisegundos | Ambigüedad | Media | Pendiente |
 | API-03 | Qué identifica a un producto en `/products/:id` | Ambigüedad | Media | Pendiente |
 | API-04 | `PUT` o `PATCH` para actualizar | Ambigüedad | Baja | Pendiente |
-| API-05 | Carga inicial expuesta como endpoint sin token | Seguridad · Ambigüedad | Media | Pendiente |
+| API-05 | Carga inicial expuesta como endpoint sin token | Seguridad · Ambigüedad | Media | Decidida |
 | API-06 | Forma consistente de los errores de validación (400) | Ambigüedad | Baja | Pendiente |
 | API-07 | `GET /products` devuelve "todos los productos" | Ambigüedad | Baja | Pendiente |
 | API-08 | Los permisos por rol se aplican en la API, no solo en el front | Info | Info | Pendiente |

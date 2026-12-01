@@ -19,13 +19,8 @@ describe('health (HU-E2)', () => {
     await app.close();
   });
 
-  it('reports the API and the database as up, without token or X-Jwt-Secret', async () => {
+  it('reports the API and the database as up, without a session', async () => {
     const response = await request(app.getHttpServer()).get('/health').expect(200);
     expect(response.body).toMatchObject({ status: 'ok', info: { database: { status: 'up' } } });
-  });
-
-  it('requires X-Jwt-Secret on POST /load (API-09)', async () => {
-    const response = await request(app.getHttpServer()).post('/load').expect(401);
-    expect(response.body.message).toBe('El header X-Jwt-Secret falta o no es válido');
   });
 });
