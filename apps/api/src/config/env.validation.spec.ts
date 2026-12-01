@@ -3,11 +3,12 @@ import { InvalidEnvError, validateEnv } from './env.validation.js';
 const valid = {
   DATABASE_URL: 'postgresql://prueba:prueba123@localhost:5432/productos_upc',
   API_PORT: '3000',
+  LOAD_ENDPOINT_ENABLED: 'true',
 };
 
 describe('validateEnv', () => {
   it('accepts a complete configuration and parses the port as a number', () => {
-    expect(validateEnv(valid)).toEqual({ DATABASE_URL: valid.DATABASE_URL, API_PORT: 3000 });
+    expect(validateEnv(valid)).toEqual({ DATABASE_URL: valid.DATABASE_URL, API_PORT: 3000, LOAD_ENDPOINT_ENABLED: true });
   });
 
   it('requires every variable instead of falling back to defaults', () => {
@@ -18,6 +19,7 @@ describe('validateEnv', () => {
       expect((error as InvalidEnvError).problems).toEqual([
         'DATABASE_URL es obligatoria',
         'API_PORT es obligatoria',
+        'LOAD_ENDPOINT_ENABLED es obligatoria',
       ]);
     }
   });
@@ -28,6 +30,11 @@ describe('validateEnv', () => {
 
   it('rejects a non-PostgreSQL URL', () => {
     expect(() => validateEnv({ ...valid, DATABASE_URL: 'mysql://x' })).toThrow(/postgres/);
+  });
+
+  it('only accepts true or false for LOAD_ENDPOINT_ENABLED', () => {
+    expect(validateEnv({ ...valid, LOAD_ENDPOINT_ENABLED: 'false' }).LOAD_ENDPOINT_ENABLED).toBe(false);
+    expect(() => validateEnv({ ...valid, LOAD_ENDPOINT_ENABLED: 'yes' })).toThrow(/true o false/);
   });
 
   it.each(['0', '70000', '30.5', 'abc'])('rejects port %s', (port) => {

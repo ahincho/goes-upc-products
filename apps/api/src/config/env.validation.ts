@@ -5,6 +5,8 @@
 export interface Env {
   DATABASE_URL: string;
   API_PORT: number;
+  /** Registra `POST /load` (sin token). Solo para la prueba; en producción, `false`. */
+  LOAD_ENDPOINT_ENABLED: boolean;
 }
 
 export class InvalidEnvError extends Error {
@@ -40,6 +42,11 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     problems.push('API_PORT debe ser un entero entre 1 y 65535');
   }
 
+  const loadEndpoint = required(raw, 'LOAD_ENDPOINT_ENABLED', problems);
+  if (loadEndpoint !== undefined && loadEndpoint !== 'true' && loadEndpoint !== 'false') {
+    problems.push('LOAD_ENDPOINT_ENABLED debe ser true o false');
+  }
+
   if (problems.length > 0) throw new InvalidEnvError(problems);
-  return { DATABASE_URL: databaseUrl!, API_PORT: apiPort };
+  return { DATABASE_URL: databaseUrl!, API_PORT: apiPort, LOAD_ENDPOINT_ENABLED: loadEndpoint === 'true' };
 }
