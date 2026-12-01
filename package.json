@@ -20,6 +20,7 @@
     "dev:web": "pnpm --filter web run dev",
     "build": "pnpm --filter api --filter web run build",
     "test": "pnpm --filter api run test",
+    "test:e2e": "pnpm --filter api run test:e2e",
     "lint": "pnpm -r run lint"
   }
 }

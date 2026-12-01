@@ -2,11 +2,14 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { useIsAdmin } from '@/components/admin-only';
 import { Alert, ConfirmDialog, errorMessage } from '@/components/ui';
 import { takeFlash, type Flash } from '@/lib/flash';
 import { categoryLabel, deleteProduct, formatDate, listProducts, type Product } from '@/lib/products';
 
 export default function ProductsPage() {
+  // El manager solo consulta: no ve crear, editar ni eliminar (HU-04 CA3). La API igual le responde 403.
+  const isAdmin = useIsAdmin();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [flash, setFlashState] = useState<Flash | null>(() => takeFlash());
   const [toDelete, setToDelete] = useState<Product | null>(null);
@@ -43,9 +46,11 @@ export default function ProductsPage() {
           <h1 className="text-2xl font-semibold">Productos</h1>
           {products && <p className="text-sm text-slate-500">{products.length} productos en el catálogo</p>}
         </div>
-        <Link href="/products/new" className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
-          Nuevo producto
-        </Link>
+        {isAdmin && (
+          <Link href="/products/new" className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            Nuevo producto
+          </Link>
+        )}
       </div>
 
       {flash && <Alert flash={flash} onClose={() => setFlashState(null)} />}
@@ -80,12 +85,16 @@ export default function ProductsPage() {
                       <Link href={`/products/${product.id}`} className="text-blue-700 hover:underline">
                         Ver
                       </Link>
-                      <Link href={`/products/${product.id}/edit`} className="text-blue-700 hover:underline">
-                        Editar
-                      </Link>
-                      <button type="button" onClick={() => setToDelete(product)} className="text-red-700 hover:underline">
-                        Eliminar
-                      </button>
+                      {isAdmin && (
+                        <>
+                          <Link href={`/products/${product.id}/edit`} className="text-blue-700 hover:underline">
+                            Editar
+                          </Link>
+                          <button type="button" onClick={() => setToDelete(product)} className="text-red-700 hover:underline">
+                            Eliminar
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
