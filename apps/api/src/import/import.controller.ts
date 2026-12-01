@@ -1,4 +1,6 @@
 import { Controller, HttpCode, Post } from '@nestjs/common';
+import { Public } from '@nestjs/authentication';
+import { SkipSecretHeader } from '../auth/decorators.js';
 import { DEFAULT_CSV_FILE } from '../config/env.paths.js';
 import { CatalogImportService, type ImportSummary } from './catalog-import.service.js';
 
@@ -7,6 +9,8 @@ import { CatalogImportService, type ImportSummary } from './catalog-import.servi
  * (ver ImportModule): en producción quedaría apagado (API-05).
  */
 @Controller('load')
+@Public()
+@SkipSecretHeader()
 export class ImportController {
   constructor(private readonly importService: CatalogImportService) {}
 
