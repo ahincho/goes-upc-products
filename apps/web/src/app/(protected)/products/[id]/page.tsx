@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useIsAdmin } from '@/components/admin-only';
 import { Alert, ConfirmDialog, errorMessage } from '@/components/ui';
 import { useProduct } from '@/components/use-product';
 import { setFlash } from '@/lib/flash';
@@ -11,6 +12,7 @@ import { categoryLabel, deleteProduct, formatDate } from '@/lib/products';
 export default function ProductDetailPage() {
   const router = useRouter();
   const { product, failure } = useProduct();
+  const isAdmin = useIsAdmin();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -62,18 +64,20 @@ export default function ProductDetailPage() {
               </div>
             ))}
           </dl>
-          <div className="flex gap-3">
-            <Link href={`/products/${product.id}/edit`} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
-              Editar
-            </Link>
-            <button
-              type="button"
-              onClick={() => setConfirming(true)}
-              className="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
-            >
-              Eliminar
-            </button>
-          </div>
+          {isAdmin && (
+            <div className="flex gap-3">
+              <Link href={`/products/${product.id}/edit`} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+                Editar
+              </Link>
+              <button
+                type="button"
+                onClick={() => setConfirming(true)}
+                className="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+              >
+                Eliminar
+              </button>
+            </div>
+          )}
         </>
       ) : (
         !failure && <p className="text-slate-500">Cargando…</p>
