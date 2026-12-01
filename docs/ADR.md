@@ -338,7 +338,7 @@ Cada desviación del PDF queda explicada en "Supuestos y decisiones" y se defien
 
 ## ADR-10 · Modelo de datos físico
 
-**Estado:** Propuesta · **Observaciones:** [DB-01 a DB-08](observaciones/04-modelo-datos.md)
+**Estado:** Aceptada (implementada en la migración `CreateCatalogSchema1796157000000`) · **Observaciones:** [DB-01 a DB-08](observaciones/04-modelo-datos.md)
 
 **Decisión**
 
@@ -356,6 +356,15 @@ Cada desviación del PDF queda explicada en "Supuestos y decisiones" y se defien
 - `created_by` y `updated_by` son texto porque los usuarios del CSV no existen en el sistema (DB-04).
 - Nombres de categorías y subcategorías: columna opcional; si hay tiempo, se completa con un diccionario documentado como supuesto (DB-02).
 - Borrado físico (DB-08).
+
+**Detalles de la implementación**
+- Llaves primarias `integer GENERATED ALWAYS AS IDENTITY`: la base genera el id y rechaza uno manual.
+- Restricciones con nombre explícito (`pk_`, `uq_`, `fk_`, `ck_`, `ix_`), para que un error de la base se traduzca a un mensaje claro (ADR-06).
+- Códigos en mayúsculas impuestos por la base: `CHECK (code ~ '^[A-Z0-9]+$')` en categorías y `'^[A-Z0-9]+-[A-Z0-9]+$'` en subcategorías. La pertenencia de la subcategoría a la categoría se valida en el servicio (DB-03, opción A).
+- `created_at`, `updated_at`, `created_by` y `updated_by` son obligatorios en `products`; las fechas tienen `DEFAULT now()`. No hay `CHECK (updated_at >= created_at)`: CSV-19 se carga con advertencia.
+- `users` agrega `created_at` y `updated_at`; `import_runs` guarda el archivo de origen (`source_file`); `import_rows` es única por `(run_id, line_number)` y se borra en cascada con su ejecución.
+- Enums de PostgreSQL: `user_role` (`admin`, `manager`) e `import_row_status` (`loaded`, `skipped`, `rejected`).
+- Las migraciones aplicadas se registran en `typeorm_migrations`. `pnpm db:migrate:revert` deshace la última.
 
 ---
 
@@ -396,6 +405,7 @@ Cada desviación del PDF queda explicada en "Supuestos y decisiones" y se defien
 - Pantallas: `/login`, `/products` (tabla con UpcDescription, UpcCode, Categoría, SubCategoría, fecha de alta y de modificación), `/products/[id]` (detalle), `/products/new` y `/products/[id]/edit` (formulario), confirmación antes de eliminar.
 - **Cliente HTTP único** (`lib/api.ts`) que agrega `Authorization`, `X-Jwt-Secret` y, en escrituras, el campo `token`; ante un 401 limpia la sesión y redirige a `/login`.
 - **Contexto de sesión** que decodifica el JWT para conocer el rol: el manager no ve crear, editar ni eliminar.
+- **Rutas de escritura protegidas por rol:** `/products/new` y `/products/[id]/edit` verifican el rol del token; si es manager, redirigen a `/products` con «No tienes permisos para esta acción» sin llamar a la API (HU-04 CA3, CU-06 A4, CU-07 A5). La API sigue respondiendo 403 de todas formas.
 - Formulario: categorías y subcategorías desde la API, con la subcategoría dependiente de la categoría (HU-E3: al cambiar la categoría se recargan las subcategorías y se limpia la selección). Validación de obligatorios en el cliente y aviso temprano de UPC duplicado usando la lista ya cargada; la API sigue siendo la que garantiza la regla (409).
 - El secreto se lee de `NEXT_PUBLIC_JWT_SECRET` como pide el PDF (riesgo documentado en SEC-01). **Evolución, si hay tiempo:** route handlers de Next.js como BFF que agreguen `X-Jwt-Secret` del lado servidor para que el secreto no llegue al navegador.
 - UI simple y accesible (por ejemplo Tailwind); sin librerías de estado global.
