@@ -16,15 +16,18 @@ import { CatalogImportService } from '../src/import/catalog-import.service.js';
 
 const TEST_UPC = '999999999993';
 let app: INestApplication<App>;
-let secret: string;
-let adminToken: string;
-let managerToken: string;
+let adminCookie: string;
+let managerCookie: string;
 
 const api = () => request(app.getHttpServer());
 
+/** Inicia sesión y devuelve la cookie de sesión, tal como la guardaría el navegador. */
 async function login(username: string, password: string): Promise<string> {
-  const response = await api().post('/auth/login').set('X-Jwt-Secret', secret).send({ username, password }).expect(200);
-  return response.body.accessToken as string;
+  const response = await api().post('/auth/login').send({ username, password }).expect(200);
+  const setCookie = ([] as string[]).concat(response.headers['set-cookie'] ?? []);
+  const session = setCookie.find((c) => c.startsWith('catalogo_session='));
+  if (!session) throw new Error('el login no devolvió la cookie de sesión');
+  return session.split(';')[0];
 }
 
 const product = (upcCode = TEST_UPC) => ({
@@ -45,9 +48,8 @@ beforeAll(async () => {
   await new CatalogImportService(dataSource).run(DEFAULT_CSV_FILE);
   await dataSource.query('DELETE FROM products WHERE upc_code = $1', [TEST_UPC]);
 
-  secret = process.env.JWT_SECRET!;
-  adminToken = await login('admin@prueba.local', 'Admin123!');
-  managerToken = await login('manager@prueba.local', 'Manager123!');
+  adminCookie = await login('admin@prueba.local', 'Admin123!');
+  managerCookie = await login('manager@prueba.local', 'Manager123!');
 });
 
 afterAll(async () => {
@@ -56,80 +58,98 @@ afterAll(async () => {
 });
 
 describe('authentication (HU-03)', () => {
-  it('distinguishes an unknown user from a wrong password (CA2)', async () => {
-    const unknown = await api().post('/auth/login').set('X-Jwt-Secret', secret).send({ username: 'nadie@prueba.local', password: 'x' });
+  it('sets an httpOnly SameSite=Strict cookie and never returns the token in the body (SEC-05)', async () => {
+    const response = await api().post('/auth/login').send({ username: 'admin@prueba.local', password: 'Admin123!' }).expect(200);
+    expect(response.body).toEqual({ user: { id: expect.any(Number), username: 'admin@prueba.local', role: 'admin' }, expiresIn: expect.any(Number) });
+    const cookie = ([] as string[]).concat(response.headers['set-cookie'] ?? []).join(';');
+    expect(cookie).toMatch(/catalogo_session=/);
+    expect(cookie).toMatch(/HttpOnly/);
+    expect(cookie).toMatch(/SameSite=Strict/);
+  });
+
+  it('answers the same message for an unknown user and a wrong password (SEC-10)', async () => {
+    const unknown = await api().post('/auth/login').send({ username: 'nadie@prueba.local', password: 'x' });
+    const wrong = await api().post('/auth/login').send({ username: 'admin@prueba.local', password: 'x' });
     expect(unknown.status).toBe(401);
-    expect(unknown.body.message).toBe('El usuario no existe');
-
-    const wrong = await api().post('/auth/login').set('X-Jwt-Secret', secret).send({ username: 'admin@prueba.local', password: 'x' });
     expect(wrong.status).toBe(401);
-    expect(wrong.body.message).toBe('La contraseña es incorrecta');
-    expect(wrong.body.requestId).toEqual(expect.any(String));
+    expect(unknown.body.message).toBe('Usuario o contraseña incorrectos');
+    expect(wrong.body.message).toBe(unknown.body.message);
   });
 
-  it('keeps the GET login of the PDF without caching it (CA1)', async () => {
-    const response = await api()
-      .get('/auth/login')
-      .query({ username: 'admin@prueba.local', password: 'Admin123!' })
-      .set('X-Jwt-Secret', secret)
-      .expect(200);
-    expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.body.accessToken).toEqual(expect.any(String));
+  it('has no GET login with the password in the URL (SEC-02)', async () => {
+    await api().get('/auth/login').query({ username: 'admin@prueba.local', password: 'Admin123!' }).expect(404);
   });
 
-  it('answers 401 without a token, with a forged token or with another X-Jwt-Secret (CA3)', async () => {
-    await api().get('/products').set('X-Jwt-Secret', secret).expect(401);
-    await api().get('/products').set('X-Jwt-Secret', secret).set('Authorization', `Bearer ${adminToken.slice(0, -2)}xx`).expect(401);
-    await api().get('/products').set('X-Jwt-Secret', 'otro-secreto').set('Authorization', `Bearer ${adminToken}`).expect(401);
+  it('answers 401 without a session or with a forged one (CA3)', async () => {
+    await api().get('/products').expect(401);
+    await api().get('/products').set('Cookie', `${adminCookie.slice(0, -2)}xx`).expect(401);
+  });
+
+  it('ignores a token sent in the body (SEC-06)', async () => {
+    const token = adminCookie.split('=')[1];
+    await api().post('/products').send({ ...product(), token }).expect(401);
+  });
+
+  it('clears the cookie on logout (CA6)', async () => {
+    const response = await api().post('/auth/logout').set('Cookie', adminCookie).expect(204);
+    expect(([] as string[]).concat(response.headers['set-cookie'] ?? []).join(';')).toMatch(/catalogo_session=;/);
   });
 });
 
 describe('manager role (HU-04)', () => {
   it('lets the manager list and read products (CA1, CA2)', async () => {
-    const list = await api().get('/products').set('X-Jwt-Secret', secret).set('Authorization', `Bearer ${managerToken}`).expect(200);
+    const list = await api().get('/products').set('Cookie', managerCookie).expect(200);
     expect(list.body.length).toBeGreaterThanOrEqual(109);
-    await api().get(`/products/${list.body[0].id}`).set('X-Jwt-Secret', secret).set('Authorization', `Bearer ${managerToken}`).expect(200);
+    await api().get(`/products/${list.body[0].id}`).set('Cookie', managerCookie).expect(200);
   });
 
   it('answers 403 to every write of the manager and leaves the catalog unchanged (CA4)', async () => {
-    const auth = { 'X-Jwt-Secret': secret, Authorization: `Bearer ${managerToken}` };
-    const before = await api().get('/products').set(auth);
+    const before = await api().get('/products').set('Cookie', managerCookie);
 
-    const create = await api().post('/products').set(auth).send(product());
+    const create = await api().post('/products').set('Cookie', managerCookie).send(product());
     expect(create.status).toBe(403);
     expect(create.body.message).toBe('No tienes permisos para esta acción');
-    await api().put(`/products/${before.body[0].id}`).set(auth).send(product()).expect(403);
-    await api().delete(`/products/${before.body[0].id}`).set(auth).expect(403);
+    await api().put(`/products/${before.body[0].id}`).set('Cookie', managerCookie).send(product()).expect(403);
+    await api().delete(`/products/${before.body[0].id}`).set('Cookie', managerCookie).expect(403);
+    await api().post('/load').set('Cookie', managerCookie).expect(403);
 
-    const after = await api().get('/products').set(auth);
+    const after = await api().get('/products').set('Cookie', managerCookie);
     expect(after.body).toEqual(before.body);
   });
 });
 
 describe('products CRUD (HU-02)', () => {
-  const admin = () => ({ 'X-Jwt-Secret': secret, Authorization: `Bearer ${adminToken}` });
-
   it('requires upcCode, categoryCode and subCategoryCode (CA4)', async () => {
-    const response = await api().post('/products').set(admin()).send({}).expect(400);
+    const response = await api().post('/products').set('Cookie', adminCookie).send({}).expect(400);
     expect(response.body.details.map((d: { field: string }) => d.field)).toEqual(['upcCode', 'categoryCode', 'subCategoryCode']);
   });
 
   it('rejects a UPC that already exists with 409 (CA5)', async () => {
-    const response = await api().post('/products').set(admin()).send(product('778100434956')).expect(409);
+    const response = await api().post('/products').set('Cookie', adminCookie).send(product('778100434956')).expect(409);
     expect(response.body.message).toBe('El código UPC ya existe');
   });
 
-  it('creates with server-side audit, accepts the token in the body and deletes (CA7, CA8, CA9)', async () => {
-    const created = await api()
+  it('rejects audit fields sent by the client (SEC-09)', async () => {
+    const response = await api()
       .post('/products')
-      .set('X-Jwt-Secret', secret)
-      .send({ ...product(), addedBy: 'falso', dateAdded: '2000-01-01T00:00:00Z', token: adminToken })
-      .expect(201);
+      .set('Cookie', adminCookie)
+      .send({ ...product(), addedBy: 'falso', dateAdded: '2000-01-01T00:00:00Z' })
+      .expect(400);
+    expect(response.body.details.map((d: { field: string }) => d.field)).toEqual(['addedBy', 'dateAdded']);
+  });
+
+  it('creates with server-side audit and deletes (CA7, CA8)', async () => {
+    const created = await api().post('/products').set('Cookie', adminCookie).send(product()).expect(201);
     expect(created.body).toMatchObject({ upcCode: TEST_UPC, addedBy: 'admin@prueba.local', modifiedBy: 'admin@prueba.local' });
     expect(created.body.dateAdded).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
 
-    await api().delete(`/products/${created.body.id}`).set(admin()).expect(204);
-    const gone = await api().get(`/products/${created.body.id}`).set(admin()).expect(404);
+    await api().delete(`/products/${created.body.id}`).set('Cookie', adminCookie).expect(204);
+    const gone = await api().get(`/products/${created.body.id}`).set('Cookie', adminCookie).expect(404);
     expect(gone.body.message).toBe('El producto no existe');
+  });
+
+  it('lets the admin run the load again through POST /load (API-05)', async () => {
+    const response = await api().post('/load').set('Cookie', adminCookie).expect(200);
+    expect(response.body.products.skipped).toBeGreaterThanOrEqual(109);
   });
 });
