@@ -4,7 +4,7 @@ Aplicación full-stack para administrar un catálogo de productos identificados 
 
 | Pieza | Tecnología | Puerto |
 |---|---|---|
-| API | NestJS 12 (ESM), TypeORM, `@nestjs/authentication` y `@nestjs/authorization` | 3000 |
+| API | NestJS 12 (ESM), TypeORM, `@nestjs/authentication` y `@nestjs/authorization`; sesión en cookie httpOnly | 3000 |
 | Front | Next.js 16 (App Router), React 19, Tailwind | 3001 |
 | Base de datos | PostgreSQL 16 (el `docker-compose.yml` entregado, extendido) | 5432 |
 
@@ -42,35 +42,31 @@ Los crea `pnpm load`, con la contraseña guardada como hash bcrypt.
 
 ## Ejemplo de login
 
-El header `X-Jwt-Secret` lleva el valor de `JWT_SECRET` del `.env` (el dummy de `.env.example` es el que aparece aquí).
+La sesión es una **cookie httpOnly** (`catalogo_session`) que entrega la API: el token nunca aparece en el body ni en la URL. Con curl se guarda en un archivo y se reenvía:
 
 ```bash
-# Contrato del PDF: GET con las credenciales en la query
-curl "http://localhost:3000/auth/login?username=admin@prueba.local&password=Admin123!" \
-  -H "X-Jwt-Secret: cambia-este-secreto-de-al-menos-32-bytes"
-
-# El que usa el front: POST con las credenciales en el body
-curl -X POST http://localhost:3000/auth/login \
-  -H "X-Jwt-Secret: cambia-este-secreto-de-al-menos-32-bytes" \
+# Inicia sesión: guarda la cookie en cookies.txt
+curl -c cookies.txt -X POST http://localhost:3000/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"admin@prueba.local","password":"Admin123!"}'
-# → {"accessToken":"eyJhbGciOiJIUzI1NiIs...","expiresIn":28800}
+# → {"user":{"id":1,"username":"admin@prueba.local","role":"admin"},"expiresIn":28800}
 
-# Con el token
-curl http://localhost:3000/products \
-  -H "X-Jwt-Secret: cambia-este-secreto-de-al-menos-32-bytes" \
-  -H "Authorization: Bearer <accessToken>"
+# Usa la sesión
+curl -b cookies.txt http://localhost:3000/products
+
+# Cierra la sesión (la API borra la cookie)
+curl -b cookies.txt -c cookies.txt -X POST http://localhost:3000/auth/logout
 ```
+
+En Postman o Insomnia basta con hacer el `POST /auth/login`: la cookie se reenvía sola en las peticiones siguientes.
 
 ## Endpoints
 
-Todas las rutas exigen `X-Jwt-Secret`, salvo `/health`.
-
-| Método | Ruta | Token | Rol | Respuesta |
+| Método | Ruta | Sesión | Rol | Respuesta |
 |---|---|---|---|---|
-| `GET` | `/auth/login?username=&password=` | No | — | `{ accessToken, expiresIn }` |
-| `POST` | `/auth/login` | No | — | `{ accessToken, expiresIn }` |
-| `GET` | `/auth/me` | Sí | admin, manager | El usuario del token |
+| `POST` | `/auth/login` | No | — | `{ user, expiresIn }` y la cookie de sesión |
+| `POST` | `/auth/logout` | No | — | 204; borra la cookie |
+| `GET` | `/auth/me` | Sí | admin, manager | El usuario de la sesión |
 | `GET` | `/products` | Sí | admin, manager | Todos los productos |
 | `GET` | `/products/:id` | Sí | admin, manager | Un producto; 404 si no existe |
 | `POST` | `/products` | Sí | admin | 201; 400 por campo; 409 si el UPC existe |
@@ -78,11 +74,11 @@ Todas las rutas exigen `X-Jwt-Secret`, salvo `/health`.
 | `DELETE` | `/products/:id` | Sí | admin | 204 |
 | `GET` | `/categories` | Sí | admin, manager | Categorías |
 | `GET` | `/categories/:categoryCode/subcategories` | Sí | admin, manager | Subcategorías de una categoría |
-| `POST` | `/load` | No | — | Resumen de la carga (solo con `LOAD_ENDPOINT_ENABLED=true`) |
+| `POST` | `/load` | Sí | admin | Vuelve a ejecutar la carga y devuelve el resumen |
 | `GET` | `/health` | No | — | Estado de la API y de la base (200 o 503) |
 
-- **Token:** en `Authorization: Bearer <token>`. En `POST`, `PUT` y `DELETE` también se acepta en el campo `token` del body, como pide el PDF.
-- **Producto:** `{ id, upcCode, upcDescription, categoryCode, categoryName, subCategoryCode, dateAdded, updatedDate, addedBy, modifiedBy }`. El body de alta y edición es `{ upcCode, upcDescription?, categoryCode, subCategoryCode }`.
+- **Sin sesión:** 401. **Rol insuficiente:** 403.
+- **Producto:** `{ id, upcCode, upcDescription, categoryCode, categoryName, subCategoryCode, dateAdded, updatedDate, addedBy, modifiedBy }`. El body de alta y edición es `{ upcCode, upcDescription?, categoryCode, subCategoryCode }`; los campos de auditoría los asigna la API y, si el cliente los envía, responde 400.
 - **Fechas:** UTC, `YYYY-MM-DDTHH:mm:ssZ`, sin milisegundos.
 - **Errores:** un formato único para toda la API.
 
@@ -98,14 +94,14 @@ Todas las rutas exigen `X-Jwt-Secret`, salvo `/health`.
   }
   ```
 
-  Un error inesperado devuelve un mensaje genérico con el `requestId`; el detalle completo queda en el log de la API con ese mismo `requestId`.
+  Un error inesperado devuelve un mensaje genérico con el `requestId`; el detalle técnico solo queda en el log de la API, con ese mismo `requestId`.
 
 ## Carga inicial
 
-`pnpm load` lee `data/productos.csv` en una sola transacción e imprime un resumen. También se puede ejecutar con `POST /load` (sin token, con `X-Jwt-Secret`), solo si `LOAD_ENDPOINT_ENABLED=true`; con `false` la ruta no existe.
+`pnpm load` lee `data/productos.csv` en una sola transacción e imprime un resumen. Es el mecanismo principal, y el que crea los usuarios: exige acceso al servidor. Un administrador con sesión también puede volver a ejecutarla con `POST /load`:
 
 ```bash
-curl -X POST http://localhost:3000/load -H "X-Jwt-Secret: cambia-este-secreto-de-al-menos-32-bytes"
+curl -b cookies.txt -X POST http://localhost:3000/load
 ```
 
 Con el CSV entregado, la primera carga crea **5 categorías, 17 subcategorías y 109 productos**, y los dos usuarios. **11 filas se rechazan** y quedan en cuarentena con su motivo, y **3 se cargan con advertencia**. Ninguna fila se pierde: las 120 quedan en la tabla `import_rows` con su texto original y su estado (`loaded`, `skipped` o `rejected`).
@@ -131,11 +127,11 @@ Volver a ejecutar la carga no duplica nada ni pisa las ediciones hechas desde el
 ## Pruebas
 
 ```bash
-pnpm test        # 48 pruebas unitarias: validación del CSV, fechas, login, permisos, configuración
-pnpm test:e2e    # 10 pruebas de punta a punta contra la API real (requiere pnpm db:up)
+pnpm test        # 46 pruebas unitarias: validación del CSV, fechas, login, cookie, permisos, configuración
+pnpm test:e2e    # 14 pruebas de punta a punta contra la API real (requiere pnpm db:up)
 ```
 
-Las e2e aplican las migraciones y la carga (las dos son idempotentes) y limpian lo que crean. Cubren lo que pide HU-E1: obligatorios, UPC único, login y permisos por rol (401 y 403).
+Las e2e aplican las migraciones y la carga (las dos son idempotentes) y limpian lo que crean. Cubren lo que pide HU-E1 (obligatorios, UPC único, login y permisos por rol) y comprueban que no quedaron las trampas del PDF: no hay login por `GET`, el token del body se ignora y la auditoría del cliente se rechaza.
 
 **Vitest y no Jest:** NestJS 12 genera proyectos ESM con Vitest como runner. La API de pruebas es la misma de Jest (`describe`, `it`, `expect`); Jest sobre ESM requiere configuración experimental (ADR-13).
 
@@ -177,29 +173,32 @@ Ocupa el puerto 3000: no se corre a la vez que `pnpm dev`. Para el front, `pnpm 
 
 ## Supuestos y decisiones
 
-El correo de la prueba aclara que las historias las redactó un Product Owner no técnico y que se evalúa el criterio. Cada desviación del PDF cubre la necesidad de negocio original; el análisis completo está en [docs/observaciones](docs/observaciones/README.md) y las decisiones de arquitectura en el [ADR](docs/ADR.md).
+El correo de la prueba aclara que las historias las redactó un Product Owner no técnico y que se evalúa el criterio. Varias indicaciones del PDF son prácticas inseguras o incorrectas: **no se implementaron, ni siquiera mitigadas**. En cada caso se cubre la necesidad de negocio original. El análisis completo está en [docs/observaciones](docs/observaciones/README.md) y las decisiones de arquitectura en el [ADR](docs/ADR.md).
 
 | Tema | El PDF pide | Se implementa | Por qué |
 |---|---|---|---|
-| Secreto del JWT (SEC-01) | La API firma y valida con el secreto que envía el front | La API usa solo su `JWT_SECRET`; `X-Jwt-Secret` se exige y se compara en tiempo constante | Quien elige el secreto puede fabricar un token de admin |
+| Secreto del JWT (SEC-01) | El front envía `JWT_SECRET` en `X-Jwt-Secret` (desde `NEXT_PUBLIC_JWT_SECRET`) y la API firma con él | El secreto solo existe en la API; no hay header ni variable pública | Quien conoce el secreto fabrica un token de admin, y `NEXT_PUBLIC_` lo publica en el JavaScript del navegador |
+| Login (SEC-02) | `GET /auth/login?username=&password=` | Solo `POST /auth/login`, con las credenciales en el body | La URL queda en logs, historial y proxies |
+| Token en `localStorage` (SEC-05) | Guardarlo en `localStorage` | Cookie httpOnly, `SameSite=Strict`, emitida y borrada por la API | Un XSS no puede leerla; `SameSite=Strict` impide el CSRF |
+| Token en el body (SEC-06) | Enviarlo en el campo `token` en crear, editar y eliminar | Solo la cookie; un `token` en el body se ignora | Mezcla credenciales con datos y las deja en los logs |
 | Contraseñas (SEC-04) | Que soporte pueda leerlas desde la base | Hash bcrypt | Un acceso a la base expondría todas las contraseñas |
-| Expiración (SEC-03) | Token sin expiración | Expira según `JWT_EXPIRES_IN` (`8h`) | Un token robado serviría para siempre; además el rol se vuelve a leer de la base en cada petición |
-| Login (SEC-02) | `GET` con la contraseña en la URL | Se mantiene, con `no-store`, y se agrega `POST`, que usa el front | La URL queda en logs e historial; la contraseña nunca se registra |
-| Mensajes de login (SEC-10) | Distinguir usuario inexistente y contraseña incorrecta | Se cumple, con límite de 10 intentos por minuto por IP (429) | Mitiga la enumeración de usuarios |
-| Eliminar (SEC-07) | `GET /products/:id/delete` | `DELETE /products/:id`; la ruta del PDF responde 404 | Un GET que borra se dispara con un enlace o un prefetch |
-| Auditoría (SEC-09) | El front envía fechas y usuarios | La API pone la hora del servidor y el usuario del token | El cliente podría falsearla |
-| Error 500 (SEC-08) | Devolver el mensaje técnico completo | Mensaje genérico con `requestId`; el detalle va al log | Un stack trace expone la estructura interna |
-| CORS (SEC-11) | Cualquier origen | Solo `CORS_ORIGIN` | Ningún otro sitio puede llamar a la API desde el navegador |
+| Expiración (SEC-03) | Token sin expiración | Expira según `JWT_EXPIRES_IN` (`8h`); el rol se vuelve a leer de la base en cada petición | Un token robado serviría para siempre |
+| Mensajes de login (SEC-10) | Distinguir usuario inexistente y contraseña incorrecta | «Usuario o contraseña incorrectos» en los dos casos, con el mismo tiempo de respuesta y límite de 10 intentos por minuto (429) | No se puede averiguar qué usuarios existen |
+| Eliminar (SEC-07) | `GET /products/:id/delete` | `DELETE /products/:id` | Un GET que borra se dispara con un enlace o un prefetch |
+| Auditoría (SEC-09) | El front envía fechas y usuarios | La API pone la hora del servidor y el usuario de la sesión; si el cliente los envía, 400 | El cliente podría falsearla |
+| Error 500 (SEC-08) | Devolver el mensaje técnico completo | Mensaje genérico con `requestId`; el detalle solo va al log | Un stack trace expone la estructura interna |
+| CORS (SEC-11) | Cualquier origen | Solo `CORS_ORIGIN`, con credenciales | Ningún otro sitio puede llamar a la API desde el navegador |
 | `.env` (SEC-12) | Subirlo al repositorio | Solo `.env.example` y `pnpm env:init` | No publicar secretos, ni siquiera de prueba |
+| UPC repetido (API-01) | El front descarga todo el catálogo y revisa antes de enviar | El front no descarga nada: la base garantiza la unicidad y el 409 se muestra en el campo | La lista puede estar desactualizada y no escala |
+| Carga por endpoint (API-05) | `POST /load` sin token | `pnpm load` como mecanismo principal; `POST /load` solo para admin | Una escritura masiva no se expone sin autenticación |
 | UPC (DB-01) | Guardarlo como número | `char(12)` con `CHECK` de 12 dígitos | Un número pierde los ceros a la izquierda |
 | Carga (CSV-01) | Cargar todas las filas tal como vienen | Todas quedan en staging; al catálogo pasan las que cumplen las reglas | Las dos exigencias se contradicen con el CSV entregado |
-| UPC repetido (API-01) | El front revisa el listado antes de enviar | Se mantiene como aviso; la garantía es el `UNIQUE` de la base (409) | La lista puede estar desactualizada |
 | Pruebas (ADR-13) | Jest | Vitest, el runner de NestJS 12 | Misma API de pruebas; Jest sobre ESM es experimental |
-| Node.js (ENV-01) | 20 o 22 LTS | Compatible desde 22 (`.nvmrc`); la 20 ya no tiene soporte | Se desarrolló en 26 sin usar APIs exclusivas |
+| Node.js (ENV-01) | 20 o 22 LTS | Compatible desde 22 (`.nvmrc`), verificado con una instalación limpia; la 20 ya no tiene soporte | Se desarrolló en 26 sin usar APIs exclusivas |
 
 Otros supuestos:
 
 - **Nombres de categorías (DB-02):** el CSV solo trae códigos; la carga usa un diccionario fijo (Bebidas, Lácteos, Limpieza, Panadería, Snacks).
 - **UPC editable (CU-07):** el PDF lo pide obligatorio también al editar; si choca con otro producto, 409.
 - **Ids no correlativos:** cada carga repetida consume valores de la secuencia aunque no inserte (`ON CONFLICT DO NOTHING`); es normal en PostgreSQL.
-- **Token en `localStorage` (SEC-05):** se cumple como pide el PDF. En producción convendría una cookie `httpOnly` emitida por un BFF.
+- **Front y API en el mismo sitio:** la cookie `SameSite=Strict` funciona porque `localhost:3001` y `localhost:3000` son el mismo sitio (el puerto no cuenta). En producción, front y API deben compartir dominio.
