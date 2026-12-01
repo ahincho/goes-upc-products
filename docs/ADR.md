@@ -163,7 +163,7 @@ El PDF exige cargar "todas las filas tal como vienen" sin perder ningún registr
 **Decisión**
 Un proceso batch en una sola transacción, idempotente, con dos puntos de entrada:
 - **Comando CLI** `pnpm load` (mecanismo principal).
-- **`POST /load`** sin token, habilitado solo si `LOAD_ENDPOINT_ENABLED=true` (activado en el `.env.example`).
+- **`POST /load`** para volver a ejecutar la carga, **solo con sesión de administrador** (API-05). La primera carga, que crea los usuarios, se hace con el comando.
 
 Pasos:
 1. **Lectura:** parser CSV real (`csv-parse`), en el orden físico del archivo, guardando el número de línea.
@@ -224,7 +224,7 @@ HU-02 CA10 pide devolver el mensaje técnico completo de los errores inesperados
   ```
 
 - Cada request recibe un `requestId` (header `X-Request-Id`, generado si no viene) que se devuelve en la respuesta y en los logs.
-- Errores inesperados (500): el cliente recibe un mensaje genérico con el `requestId`; el detalle completo (stack incluido) se registra en el log. Con `NODE_ENV=development` el detalle también se incluye en la respuesta.
+- Errores inesperados (500): el cliente recibe un mensaje genérico con el `requestId`; el detalle completo (stack incluido) se registra en el log. El detalle nunca va en la respuesta, en ningún entorno (SEC-08).
 - Errores conocidos de la base de datos se traducen: `QueryFailedError` con código `23505` (violación de `UNIQUE`) → 409, `23503` (llave foránea) → 400, `EntityNotFoundError` → 404.
 - Códigos: 400 validación, 401 sin token o token inválido, 403 rol insuficiente, 404 no existe, 409 UPC duplicado, 500 inesperado.
 - En el front, los errores se muestran junto al campo correspondiente (400) o como aviso con el `requestId` (500).
@@ -246,7 +246,7 @@ Se necesita poder diagnosticar errores y auditar operaciones. El PDF describe "u
 
 **Decisión: en el alcance de la prueba**
 - Logs estructurados en JSON a stdout con `nestjs-pino` (o el `Logger` de Nest si se prefiere no agregar dependencias), incluyendo `requestId`, método, ruta, código de estado y duración.
-- **Nunca** se registran contraseñas, tokens, el header `X-Jwt-Secret` ni la query string de `/auth/login` (redacción configurada en el logger).
+- **Nunca** se registran contraseñas, tokens ni la cookie de sesión (redacción configurada en el logger).
 - Las operaciones de escritura sobre productos se registran con el usuario del JWT.
 - "Centralizado" significa, en este alcance, que Docker o la plataforma recolectan stdout; el backend que los almacena se define en el [ADR-08](#adr-08--monitoreo).
 - **Rotación de logs en el compose:** los servicios declaran `logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }`, para que stdout no llene el disco del servidor (la falla más común en un VPS pequeño).
@@ -308,37 +308,37 @@ La prueba entrega `/health` y logs correlacionables sin infraestructura adiciona
 
 ## ADR-09 · Seguridad: autenticación y autorización
 
-**Estado:** Propuesta (sigue las propuestas de las observaciones `SEC-*` hasta que se registre su decisión final) · **Observaciones:** [SEC-01 a SEC-12](observaciones/01-seguridad.md)
+**Estado:** Aceptada · **Observaciones:** [SEC-01 a SEC-12](observaciones/01-seguridad.md)
 
 **Contexto**
-El PDF pide JWT HS256 y roles admin y manager, pero incluye prácticas inseguras redactadas por un PO no técnico. Lo que se evalúa es el criterio.
+El PDF pide JWT HS256 y roles admin y manager, pero incluye prácticas inseguras redactadas por un PO no técnico. Lo que se evalúa es el criterio. Una primera implementación cumplía varias de esas prácticas "mitigadas" (login por `GET` con `no-store`, `X-Jwt-Secret` comparado, token en el body copiado al header). Se descartó (2026-12-01): **una trampa mitigada sigue siendo una trampa**. Ninguna se implementa.
 
 **Decisión**
 
 | Tema | Lo que pide el PDF | Lo que se implementa |
 |---|---|---|
-| Secreto del JWT (SEC-01) | La API usa el secreto que envía el front en `X-Jwt-Secret` | La API firma y valida **solo** con su `JWT_SECRET`. `X-Jwt-Secret` se exige y se compara en tiempo constante; si no coincide, 401 |
-| Login (SEC-02) | `GET /auth/login?username=&password=` | Se mantiene el GET (con `Cache-Control: no-store`) y se agrega `POST /auth/login`, que es el que usa el front |
-| Expiración (SEC-03) | Sin expiración | Expira según `JWT_EXPIRES_IN` del `.env` (contradicción con el PDF documentada) |
-| Contraseñas (SEC-04) | Legibles desde la base de datos | Hash con bcrypt (librería `bcryptjs`, sin compilación nativa) |
-| Almacenamiento del token (SEC-05) | `localStorage` | `localStorage` (requisito), con CSP y sin `dangerouslySetInnerHTML` |
-| Token en escrituras (SEC-06) | En el body (`token`) | El guard acepta `Authorization: Bearer` **o** el campo `token` del body; el campo se elimina antes de validar el DTO |
+| Secreto del JWT (SEC-01) | El front envía `JWT_SECRET` en `X-Jwt-Secret` desde `NEXT_PUBLIC_JWT_SECRET`, y la API firma con él | El secreto solo existe en la API. No hay header `X-Jwt-Secret` ni variable pública |
+| Login (SEC-02) | `GET /auth/login?username=&password=` | Solo `POST /auth/login` con las credenciales en el body. El `GET` no existe (404) |
+| Expiración (SEC-03) | Sin expiración | Expira según `JWT_EXPIRES_IN` (`8h`) |
+| Contraseñas (SEC-04) | Legibles desde la base de datos | Hash con bcrypt (`bcryptjs`, sin compilación nativa) |
+| Almacenamiento (SEC-05) | `localStorage` | Cookie `catalogo_session` httpOnly, `SameSite=Strict`, `Secure` en producción, emitida y borrada por la API |
+| Token en escrituras (SEC-06) | En el body (`token`) | Solo la cookie. Un `token` en el body no autentica nada |
 | Eliminar (SEC-07) | `GET /products/:id/delete` | `DELETE /products/:id` |
-| Auditoría (SEC-09) | La envía el front | La asigna el servidor (usuario del JWT, hora actual) |
-| Mensajes de login (SEC-10) | Distinguir usuario inexistente y contraseña incorrecta | Se cumple (decisión del 2026-12-01), con límite de intentos por IP con `@nestjs/throttler` (429) |
-| CORS (SEC-11) | Cualquier origen | `CORS_ORIGIN` del `.env` (por defecto `http://localhost:3001`), con `X-Jwt-Secret` en `allowedHeaders` |
+| Auditoría (SEC-09) | La envía el front | La asigna la API (usuario de la sesión, hora actual); si el cliente la envía, 400 |
+| Mensajes de login (SEC-10) | Distinguir usuario inexistente y contraseña incorrecta | «Usuario o contraseña incorrectos» en los dos casos; con un usuario inexistente se compara contra un hash ficticio para que el tiempo de respuesta sea el mismo. Límite de 10 intentos por minuto por IP (429) |
+| CORS (SEC-11) | Cualquier origen | Solo `CORS_ORIGIN`, con `credentials: true` para la cookie |
 
-- **Implementación con los paquetes oficiales de NestJS 12** (decisión del 2026-12-01): `@nestjs/authentication` y `@nestjs/authorization`, en lugar de `@nestjs/jwt` y guards propios.
-  - `TokenService.issue()` firma el token con `accessToken`: HS256, el `JWT_SECRET` de la API (mínimo 32 bytes, que exige el paquete), `iss` y `aud` propios y `ttl` = `JWT_EXPIRES_IN`. `refreshToken: false`: el PDF solo pide `{ accessToken }`, y sin refresh tokens no hace falta un almacén.
-  - Payload: `{ sub, username, role, amr, iss, aud, jti, iat, exp }`. El rol va en el token porque el PDF lo pide y el front lo usa para ocultar acciones, pero **la API no confía en él**: `JwtAuth` (un `JwtBearerProvider`) vuelve a leer el usuario y su rol de la base en cada petición. Si a un usuario se le quita el rol admin, su token deja de servir para escribir aunque no haya expirado.
-  - Las contraseñas siguen en bcrypt (`bcryptjs`): la carga ya las guarda así (HU-01 CA6). El `PasswordHasher` del paquete usa scrypt; cambiarlo implicaría volver a hashear.
-  - El paquete solo lee `Authorization: Bearer`. Para el campo `token` del body (SEC-06), un middleware de Nest (corre después del parser JSON y antes de los guards) lo copia al header y lo quita del body.
-  - Orden de los guards globales (D-10): `JwtSecretGuard` (401), `AuthenticationGuard` (401) y `AuthorizationGuard` (403). El de autenticación se registra con `globalGuard: false` y `APP_GUARD` para que corra después del de `X-Jwt-Secret`.
-  - Autorización con **políticas** en lugar de `@Roles`: `@Can(ProductPolicy, 'create')`. Una ruta sin `@Can()` ni `@Public()` **se deniega por defecto**; olvidar declarar una ruta nueva no la deja abierta.
+- **Paquetes oficiales de NestJS 12**: `@nestjs/authentication` y `@nestjs/authorization`.
+  - `TokenService.issue()` firma el JWT con `accessToken`: HS256, el `JWT_SECRET` de la API (mínimo 32 bytes), `iss` y `aud` propios y `ttl` = `JWT_EXPIRES_IN`. `refreshToken: false`: sin refresh tokens no hace falta un almacén.
+  - `CookieJwtAuth` (un `AuthenticationProvider`) lee el JWT de la cookie, lo verifica con `JwtVerifier` y **vuelve a leer el usuario y su rol de la base** en cada petición: el rol del token no se usa para autorizar.
+  - `AuthenticationGuard` global: toda ruta exige sesión salvo `@Public()` (login, logout y `/health`).
+  - Autorización con **políticas**: `@Can(CatalogPolicy, 'manage')`. Una ruta sin `@Can()` ni `@Public()` **se deniega por defecto**.
   - Los 401 y 403 de los paquetes traen mensajes en inglés; el filtro global los traduce y les agrega el `requestId` (ADR-06).
+- **CSRF:** la cookie es `SameSite=Strict`, así que el navegador no la envía en peticiones que se originan en otro sitio. El front (`localhost:3001`) y la API (`localhost:3000`) son el mismo sitio, porque el puerto no cuenta. En producción, front y API deben compartir dominio.
+- **Logout:** el navegador no puede borrar una cookie httpOnly; `POST /auth/logout` la borra. El token emitido sigue siendo válido hasta su `exp` si alguien lo copió antes: el riesgo se acota con la expiración de `8h`.
 
 **Consecuencias**
-Cada desviación del PDF queda explicada en "Supuestos y decisiones" y se defiende con la observación correspondiente. El contrato visible (rutas, header, formato de respuesta) se mantiene donde no implica un riesgo.
+El contrato visible se aparta del PDF en el login (`POST` y cookie en lugar de `GET` y `{ accessToken }`) y en la ausencia de `X-Jwt-Secret`; cada desviación está en "Supuestos y decisiones" del README. Los clientes HTTP (curl, Postman) usan la cookie: curl con `-c` y `-b`, Postman la reenvía solo.
 
 ---
 
@@ -376,45 +376,45 @@ Cada desviación del PDF queda explicada en "Supuestos y decisiones" y se defien
 
 ## ADR-11 · Contrato de la API
 
-**Estado:** Propuesta · **Observaciones:** [API-01 a API-08](observaciones/02-contrato-api.md)
+**Estado:** Aceptada · **Observaciones:** [API-01 a API-09](observaciones/02-contrato-api.md)
 
-| Método | Ruta | Auth | Rol | Notas |
+| Método | Ruta | Sesión | Rol | Notas |
 |---|---|---|---|---|
-| GET | `/auth/login?username=&password=` | — | — | Contrato del PDF; responde `{ accessToken }` |
-| POST | `/auth/login` | — | — | Body `{ username, password }`; lo usa el front |
-| GET | `/products` | Bearer | admin, manager | Lista completa |
-| GET | `/products/:id` | Bearer | admin, manager | `:id` = id interno; 404 si no existe |
-| POST | `/products` | Bearer o `token` en body | admin | 201; 400 por campo; 409 si el UPC existe |
-| PUT | `/products/:id` | Bearer o `token` en body | admin | Reemplazo completo con el mismo DTO de creación |
-| DELETE | `/products/:id` | Bearer o `token` en body | admin | 204 |
-| GET | `/categories` | Bearer | admin, manager | Solo lectura |
-| GET | `/categories/:categoryCode/subcategories` | Bearer | admin, manager | Solo lectura |
-| POST | `/load` | — | — | Solo si `LOAD_ENDPOINT_ENABLED=true` |
+| POST | `/auth/login` | — | — | Body `{ username, password }`; responde `{ user, expiresIn }` y la cookie de sesión |
+| POST | `/auth/logout` | — | — | 204; borra la cookie |
+| GET | `/auth/me` | Sí | admin, manager | El usuario de la sesión |
+| GET | `/products` | Sí | admin, manager | Lista completa |
+| GET | `/products/:id` | Sí | admin, manager | `:id` = id interno; 404 si no existe |
+| POST | `/products` | Sí | admin | 201; 400 por campo; 409 si el UPC existe |
+| PUT | `/products/:id` | Sí | admin | Reemplazo completo con el mismo DTO de creación |
+| DELETE | `/products/:id` | Sí | admin | 204 |
+| GET | `/categories` | Sí | admin, manager | Solo lectura |
+| GET | `/categories/:categoryCode/subcategories` | Sí | admin, manager | Solo lectura |
+| POST | `/load` | Sí | admin | Vuelve a ejecutar la carga (API-05) |
 | GET | `/health` | — | — | HU-E2 |
 
-- Todas las rutas, salvo `/health`, exigen el header `X-Jwt-Secret` (ADR-09).
-- Producto en las respuestas (camelCase): `{ id, upcCode, upcDescription, categoryCode, subCategoryCode, dateAdded, updatedDate, addedBy, modifiedBy }`.
-- Body de creación y edición: `{ upcCode, upcDescription?, categoryCode, subCategoryCode, token? }`. Los campos de auditoría que envíe el cliente se ignoran.
+- Producto en las respuestas (camelCase): `{ id, upcCode, upcDescription, categoryCode, categoryName, subCategoryCode, dateAdded, updatedDate, addedBy, modifiedBy }`.
+- Body de creación y edición: `{ upcCode, upcDescription?, categoryCode, subCategoryCode }`. Cualquier otro campo, incluidos los de auditoría y `token`, responde 400 (`forbidNonWhitelisted`).
 - Fechas: `YYYY-MM-DDTHH:mm:ssZ` en UTC, **sin milisegundos** (serializador propio; `toISOString()` no sirve tal cual).
 - Códigos de categoría y subcategoría se normalizan a mayúsculas; el UPC debe tener exactamente 12 dígitos (sin validar el dígito verificador).
-- `ValidationPipe` global con `whitelist: true` y `transform: true`.
+- El UPC único lo garantiza la restricción `UNIQUE` de la base: 409 al crear o editar (API-01). No hay un endpoint para validarlo antes.
+- `ValidationPipe` global con `whitelist`, `forbidNonWhitelisted`, `transform` y un error por campo.
 
 ---
 
 ## ADR-12 · Arquitectura del frontend
 
-**Estado:** Propuesta · **Observaciones:** SEC-01, SEC-05, API-01
+**Estado:** Aceptada · **Observaciones:** SEC-01, SEC-05, SEC-06, API-01
 
 **Decisión**
-- **Next.js 16 (App Router) + TypeScript + Tailwind**, en el puerto 3001. Las pantallas autenticadas son componentes cliente: el token vive en `localStorage`, que solo existe en el navegador.
-- Como el navegador llama directamente a la API, la URL se lee de `NEXT_PUBLIC_API_URL` en `apps/web/.env`.
+- **Next.js 16 (App Router) + TypeScript + Tailwind**, en el puerto 3001. Las pantallas autenticadas son componentes cliente.
+- El navegador llama directamente a la API; la URL se lee de `NEXT_PUBLIC_API_URL` en `apps/web/.env`. **Ninguna otra variable pública**: el front no conoce ningún secreto.
 - Pantallas: `/login`, `/products` (tabla con UpcDescription, UpcCode, Categoría, SubCategoría, fecha de alta y de modificación), `/products/[id]` (detalle), `/products/new` y `/products/[id]/edit` (formulario), confirmación antes de eliminar.
-- **Cliente HTTP único** (`lib/api.ts`) que agrega `Authorization`, `X-Jwt-Secret` y, en escrituras, el campo `token`; ante un 401 limpia la sesión y redirige a `/login`.
-- **Contexto de sesión** que decodifica el JWT para conocer el rol: el manager no ve crear, editar ni eliminar.
-- **Rutas de escritura protegidas por rol:** `/products/new` y `/products/[id]/edit` verifican el rol del token; si es manager, redirigen a `/products` con «No tienes permisos para esta acción» sin llamar a la API (HU-04 CA3, CU-06 A4, CU-07 A5). La API sigue respondiendo 403 de todas formas.
-- Formulario: categorías y subcategorías desde la API, con la subcategoría dependiente de la categoría (HU-E3: al cambiar la categoría se recargan las subcategorías y se limpia la selección). Validación de obligatorios en el cliente y aviso temprano de UPC duplicado usando la lista ya cargada; la API sigue siendo la que garantiza la regla (409).
-- El secreto se lee de `NEXT_PUBLIC_JWT_SECRET` como pide el PDF (riesgo documentado en SEC-01). **Evolución, si hay tiempo:** route handlers de Next.js como BFF que agreguen `X-Jwt-Secret` del lado servidor para que el secreto no llegue al navegador.
-- UI simple y accesible (por ejemplo Tailwind); sin librerías de estado global.
+- **Cliente HTTP único** (`lib/api.ts`) con `credentials: 'include'`: la cookie de sesión viaja sola. No agrega headers de autenticación ni campos `token`. Ante un 401 de una ruta protegida vuelve a `/login` con el motivo.
+- **Contexto de sesión**: el usuario y su rol salen de `GET /auth/me` (la cookie no es legible desde JavaScript). El manager no ve crear, editar ni eliminar. El cierre de sesión se avisa a las otras pestañas con `BroadcastChannel`.
+- **Rutas de escritura protegidas por rol:** `/products/new` y `/products/[id]/edit` verifican el rol de la sesión; si es manager, redirigen a `/products` con «No tienes permisos para esta acción» sin llamar a la API (HU-04 CA3, CU-06 A4, CU-07 A5). La API sigue respondiendo 403 de todas formas.
+- Formulario: categorías y subcategorías desde la API, con la subcategoría dependiente de la categoría (HU-E3: al cambiar la categoría se recargan las subcategorías y se limpia la selección). Validación de obligatorios en el cliente. **No se descarga el catálogo para validar el UPC** (API-01): el 409 de la API se muestra junto al campo. Los campos de auditoría se muestran de solo lectura y no se envían.
+- UI simple y accesible (Tailwind); sin librerías de estado global.
 
 ---
 
