@@ -20,8 +20,6 @@ export interface ErrorResponse {
   requestId: string;
   path: string;
   timestamp: string;
-  /** Solo con NODE_ENV=development y en errores 500 (SEC-08). */
-  debug?: string;
 }
 
 /**
@@ -52,8 +50,6 @@ const UNIQUE_MESSAGES: Record<string, string> = {
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger('Errors');
 
-  constructor(private readonly exposeDebug: boolean) {}
-
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const req = http.getRequest<AppRequest>();
@@ -77,7 +73,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
       requestId: req.requestId,
       path,
       timestamp: formatUtc(new Date()),
-      ...(statusCode >= 500 && this.exposeDebug && exception instanceof Error ? { debug: exception.message } : {}),
     };
     res.status(statusCode).json(body);
   }

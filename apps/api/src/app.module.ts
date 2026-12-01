@@ -1,14 +1,13 @@
-import { Module, RequestMethod, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
-import { ConditionalModule, ConfigModule } from '@nestjs/config';
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { AuthModule } from './auth/auth.module.js';
-import { bodyTokenMiddleware } from './auth/body-token.middleware.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ROOT_ENV_FILE } from './config/env.paths.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
-import { LoadEndpointModule } from './import/import.module.js';
+import { ImportModule } from './import/import.module.js';
 
 @Module({
   imports: [
@@ -21,13 +20,8 @@ import { LoadEndpointModule } from './import/import.module.js';
     AuthModule,
     AuthorizationModule.forRoot(),
     CatalogModule,
+    ImportModule,
     HealthModule,
-    ConditionalModule.registerWhen(LoadEndpointModule, (env) => env.LOAD_ENDPOINT_ENABLED === 'true'),
   ],
 })
-export class AppModule implements NestModule {
-  /** Middleware de Nest: corre después del parser JSON (el body ya existe) y antes de los guards. */
-  configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(bodyTokenMiddleware).forRoutes({ path: '{*path}', method: RequestMethod.ALL });
-  }
-}
+export class AppModule {}
