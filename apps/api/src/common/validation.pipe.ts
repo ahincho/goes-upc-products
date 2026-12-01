@@ -4,7 +4,11 @@ import type { FieldError } from './all-exceptions.filter.js';
 function flatten(errors: ValidationError[], parent = ''): FieldError[] {
   return errors.flatMap((error) => {
     const field = parent ? `${parent}.${error.property}` : error.property;
-    const own = Object.values(error.constraints ?? {}).map((message) => ({ field, message }));
+    const own = Object.entries(error.constraints ?? {}).map(([constraint, message]) => ({
+      field,
+      // El único mensaje que class-validator genera solo (forbidNonWhitelisted) viene en inglés.
+      message: constraint === 'whitelistValidation' ? `${field} no es un campo permitido` : message,
+    }));
     return [...own, ...flatten(error.children ?? [], field)];
   });
 }
