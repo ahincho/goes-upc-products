@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+
+# pnpm 10+ bloquea los scripts de instalación de las dependencias por defecto.
+# Se declaran explícitamente los permitidos (true) y los ignorados (false).
+allowBuilds:
+  sharp: false
+  unrs-resolver: false

@@ -1,0 +1,6 @@
+# Finales de línea LF en todo el repo (el CSV de origen es LF; evita diferencias Windows/Linux)
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary
+*.ico binary
