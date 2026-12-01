@@ -9,7 +9,7 @@
 | Tipo | Ambigüedad · Seguridad |
 | Severidad | Media |
 | Fuente | HU-02 CA5 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | DB-01 |
 
 **Qué pide o contiene la fuente**
@@ -31,7 +31,7 @@ B.
 El aviso temprano en el front existe; además, la API rechaza duplicados aunque se salte el front.
 
 **Decisión final**
-_Pendiente._
+2026-12-01: la garantía es la restricción `UNIQUE` (409). El front **no** descarga el catálogo: muestra el 409 junto al campo UPC. La primera versión hacía el aviso temprano con la lista completa; se descartó.
 
 ---
 
@@ -117,7 +117,7 @@ _Pendiente._
 | Tipo | Seguridad · Ambigüedad |
 | Severidad | Media |
 | Fuente | HU-01 notas; PDF §9 (`POST /load`, sin token) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-01, DB-05 |
 
 **Qué pide o contiene la fuente**
@@ -134,7 +134,7 @@ Un endpoint público que reescribe el catálogo es una puerta abierta para alter
 B: cumple el contrato para el evaluador y deja claro que en producción estaría apagado. En ambos casos la carga es idempotente (DB-05).
 
 **Decisión final**
-_Pendiente._
+2026-12-01, decisión de la persona: `pnpm load` es el mecanismo principal y `POST /load` exige sesión de administrador. Se eliminó `LOAD_ENDPOINT_ENABLED`. La primera carga, que crea los usuarios, se hace con el comando.
 
 ---
 

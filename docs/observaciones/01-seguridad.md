@@ -11,7 +11,7 @@ Contexto: el correo de la prueba aclara que las historias de usuario las redact�
 | Tipo | Seguridad |
 | Severidad | Crítica |
 | Fuente | PDF §7; HU-03 CA1 y CA4; HU-03 notas (`NEXT_PUBLIC_JWT_SECRET`); PDF §9 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-03, SEC-11, ENV-04 |
 
 **Qué pide o contiene la fuente**
@@ -34,7 +34,7 @@ B como mínimo; C si el tiempo alcanza. Explicarlo en "Supuestos y decisiones".
 Un evaluador que pruebe con Postman enviando el header correcto obtendrá el mismo resultado. Solo cambia el comportamiento ante un secreto distinto (401 en lugar de un token "válido").
 
 **Decisión final**
-_Pendiente._
+2026-12-01: no se implementa el secreto en el cliente. El secreto solo existe en la API; no hay header `X-Jwt-Secret` ni `NEXT_PUBLIC_JWT_SECRET`. Una primera versión exigía el header y lo comparaba (opción B); se descartó porque mantenía el secreto en el JavaScript del navegador. Reflejada en ADR-09 y en el README.
 
 ---
 
@@ -45,7 +45,7 @@ _Pendiente._
 | Tipo | Seguridad |
 | Severidad | Alta |
 | Fuente | PDF §7; HU-03 CA1; PDF §9 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-10 |
 
 **Qué pide o contiene la fuente**
@@ -65,7 +65,7 @@ B.
 El GET sigue funcionando para quien lo pruebe directamente.
 
 **Decisión final**
-_Pendiente._
+2026-12-01: solo `POST /auth/login`; el `GET` no existe (404). Una primera versión mantenía el `GET` con `no-store` (opción B); se descartó: una trampa mitigada sigue siendo una trampa.
 
 ---
 
@@ -141,7 +141,7 @@ _Pendiente._
 | Tipo | Seguridad |
 | Severidad | Media |
 | Fuente | PDF §7; HU-03 CA4 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-03 |
 
 **Qué pide o contiene la fuente**
@@ -161,7 +161,7 @@ A, porque es un requisito explícito y verificable. Documentar B como la alterna
 El evaluador probablemente revise `localStorage` en las DevTools; con A lo encuentra.
 
 **Decisión final**
-_Pendiente._
+2026-12-01, decisión de la persona: opción B sin BFF. La API entrega el JWT en una cookie httpOnly, `SameSite=Strict` (`Secure` en producción) y la borra en `POST /auth/logout`. El front no maneja el token: obtiene el usuario de `GET /auth/me`. Desviación de HU-03 CA4 documentada en el README.
 
 ---
 
@@ -172,7 +172,7 @@ _Pendiente._
 | Tipo | Seguridad · Contradicción |
 | Severidad | Media |
 | Fuente | PDF §7; HU-02 CA9; PDF §9 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-07 |
 
 **Qué pide o contiene la fuente**
@@ -194,7 +194,7 @@ B.
 Un evaluador que siga el PDF (token en body) y uno que use el estándar (header) obtienen el mismo resultado.
 
 **Decisión final**
-_Pendiente._
+2026-12-01: solo la cookie autentica. Un campo `token` en el body no se lee, y en los DTO de escritura responde 400 por campo no permitido. Una primera versión lo copiaba al header (opción B); se descartó.
 
 ---
 
@@ -239,7 +239,7 @@ Opción B (2026-12-01): solo `DELETE /products/:id`, sin alias `GET`. Quien prue
 | Tipo | Seguridad |
 | Severidad | Alta |
 | Fuente | HU-02 CA10 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | API-06 |
 
 **Qué pide o contiene la fuente**
@@ -260,7 +260,7 @@ B o C. Cumple la intención de la historia (identificar el error rápido) sin fi
 El evaluador ve un error claro con un identificador rastreable.
 
 **Decisión final**
-_Pendiente._
+2026-12-01: opción B. Mensaje genérico con `requestId`; el detalle solo va al log. Se quitó el campo `debug` que la primera versión agregaba con `NODE_ENV=development` (opción C).
 
 ---
 
@@ -271,7 +271,7 @@ _Pendiente._
 | Tipo | Seguridad |
 | Severidad | Media |
 | Fuente | HU-02 CA7 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | DB-04, API-02 |
 
 **Qué pide o contiene la fuente**
@@ -291,7 +291,7 @@ B.
 La pantalla sigue mostrando los campos; la respuesta del API devuelve los valores reales.
 
 **Decisión final**
-_Pendiente._
+2026-12-01: opción B, más estricta. La API asigna la auditoría (usuario de la sesión, hora del servidor) y responde 400 si el cliente envía esos campos; el front los muestra de solo lectura y no los envía.
 
 ---
 
@@ -322,7 +322,7 @@ _A decidir._ A cumple el criterio de aceptación tal como está escrito; B es la
 Con B, un evaluador que pruebe CA2 al pie de la letra verá un único mensaje. Debe quedar justificado en el README.
 
 **Decisión final**
-Opción A (2026-12-01, decisión de la persona): mensajes distintos, como pide HU-03 CA2 («El usuario no existe» y «La contraseña es incorrecta»), con límite de intentos por IP (`@nestjs/throttler`, 10 por minuto, 429). Reflejada en ADR-09.
+2026-12-01, decisión de la persona: opción B. «Usuario o contraseña incorrectos» en los dos casos, con el mismo tiempo de respuesta (se compara contra un hash ficticio si el usuario no existe) y límite de 10 intentos por minuto por IP (429). Reemplaza la decisión anterior de mensajes distintos.
 
 ---
 
