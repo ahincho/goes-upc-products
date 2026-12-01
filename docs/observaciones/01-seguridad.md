@@ -364,7 +364,7 @@ _Pendiente._
 | Tipo | Seguridad |
 | Severidad | Baja |
 | Fuente | PDF §10 ("incluye tu archivo `.env` en el repositorio") |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | ENV-04 |
 
 **Qué pide o contiene la fuente**
@@ -377,4 +377,4 @@ En un proyecto real es una mala práctica. Aquí los valores son de prueba.
 Cumplir, con valores exclusivamente de prueba, y mantener también `.env.example`. Mencionar en el README que en un entorno real el `.env` no se versiona.
 
 **Decisión final**
-_Pendiente._
+No versionar ningún `.env` (2026-12-01), desviándose del PDF §10. El repositorio incluye solo `.env.example` y `apps/web/.env.example` con valores dummy, y `pnpm env:init` crea los `.env` locales sin pisar los existentes, así que el evaluador sigue sin tener que configurar nada. Como los `.env` llegaron a publicarse en los primeros commits, se reescribió el historial y se recreó el repositorio remoto. Reflejada en el README y en `ia/prompts/03-secretos-e-historial.md`.

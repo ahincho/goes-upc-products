@@ -39,7 +39,7 @@ Registro de contradicciones, riesgos, ambigüedades y problemas de datos encontr
 | SEC-09 | Campos de auditoría enviados por el front | Seguridad | Media | Pendiente |
 | SEC-10 | El login distingue "usuario no existe" de "contraseña incorrecta" | Seguridad | Media | Pendiente |
 | SEC-11 | CORS abierto a cualquier origen | Seguridad | Media | Pendiente |
-| SEC-12 | El `.env` con secretos se sube al repositorio | Seguridad | Baja | Pendiente |
+| SEC-12 | El `.env` con secretos se sube al repositorio | Seguridad | Baja | Decidida |
 
 ### [02 · Contrato de la API y reglas de negocio](02-contrato-api.md)
 
