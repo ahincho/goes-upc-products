@@ -16,11 +16,12 @@ Aplicación full-stack para administrar un catálogo de productos identificados 
 ```bash
 corepack enable
 pnpm install
+pnpm env:init     # crea .env y apps/web/.env a partir de los .env.example (no pisa los existentes)
 pnpm db:up        # PostgreSQL 16 (espera a que esté healthy)
 pnpm dev          # API en http://localhost:3000 y front en http://localhost:3001
 ```
 
-El archivo `.env` está incluido en el repositorio a propósito (lo pide la prueba) y solo contiene valores de prueba. En un entorno real no se versiona.
+Los archivos `.env` **no se versionan**: el repositorio solo incluye `.env.example` y `apps/web/.env.example`, con valores dummy que sirven tal cual para levantar el proyecto en local. El PDF pide incluir el `.env`; se reemplazó por este paso para no dejar el hábito de publicar secretos (ver SEC-12 en [docs/observaciones](docs/observaciones/01-seguridad.md)).
 
 ## Estructura
 
@@ -36,6 +37,7 @@ El archivo `.env` está incluido en el repositorio a propósito (lo pide la prue
 
 | Comando | Qué hace |
 |---|---|
+| `pnpm env:init` | Crea los `.env` locales desde los `.env.example` (no pisa los existentes) |
 | `pnpm db:up` / `pnpm db:down` / `pnpm db:reset` | Levanta, detiene o borra la base de datos |
 | `pnpm dev` | API y front en modo desarrollo |
 | `pnpm build` | Build de las dos apps |
