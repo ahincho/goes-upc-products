@@ -320,16 +320,22 @@ El PDF pide JWT HS256 y roles admin y manager, pero incluye prácticas inseguras
 | Secreto del JWT (SEC-01) | La API usa el secreto que envía el front en `X-Jwt-Secret` | La API firma y valida **solo** con su `JWT_SECRET`. `X-Jwt-Secret` se exige y se compara en tiempo constante; si no coincide, 401 |
 | Login (SEC-02) | `GET /auth/login?username=&password=` | Se mantiene el GET (con `Cache-Control: no-store`) y se agrega `POST /auth/login`, que es el que usa el front |
 | Expiración (SEC-03) | Sin expiración | Expira según `JWT_EXPIRES_IN` del `.env` (contradicción con el PDF documentada) |
-| Contraseñas (SEC-04) | Legibles desde la base de datos | Hash con bcrypt (librería `bcryptjs`, sin compilación nativa); soporte usa un comando de restablecimiento |
+| Contraseñas (SEC-04) | Legibles desde la base de datos | Hash con bcrypt (librería `bcryptjs`, sin compilación nativa) |
 | Almacenamiento del token (SEC-05) | `localStorage` | `localStorage` (requisito), con CSP y sin `dangerouslySetInnerHTML` |
 | Token en escrituras (SEC-06) | En el body (`token`) | El guard acepta `Authorization: Bearer` **o** el campo `token` del body; el campo se elimina antes de validar el DTO |
 | Eliminar (SEC-07) | `GET /products/:id/delete` | `DELETE /products/:id` |
 | Auditoría (SEC-09) | La envía el front | La asigna el servidor (usuario del JWT, hora actual) |
-| Mensajes de login (SEC-10) | Distinguir usuario inexistente y contraseña incorrecta | Pendiente de decisión; en cualquier caso, límite de intentos con `@nestjs/throttler` |
+| Mensajes de login (SEC-10) | Distinguir usuario inexistente y contraseña incorrecta | Se cumple (decisión del 2026-12-01), con límite de intentos por IP con `@nestjs/throttler` (429) |
 | CORS (SEC-11) | Cualquier origen | `CORS_ORIGIN` del `.env` (por defecto `http://localhost:3001`), con `X-Jwt-Secret` en `allowedHeaders` |
 
-- Payload del JWT: `{ sub, username, role }`, algoritmo `HS256` fijado explícitamente al firmar y al verificar.
-- Guards: `JwtAuthGuard` (401) y luego `RolesGuard` (403) con `@Roles('admin')` en las rutas de escritura. Los permisos se aplican en la API, no solo ocultando botones.
+- **Implementación con los paquetes oficiales de NestJS 12** (decisión del 2026-12-01): `@nestjs/authentication` y `@nestjs/authorization`, en lugar de `@nestjs/jwt` y guards propios.
+  - `TokenService.issue()` firma el token con `accessToken`: HS256, el `JWT_SECRET` de la API (mínimo 32 bytes, que exige el paquete), `iss` y `aud` propios y `ttl` = `JWT_EXPIRES_IN`. `refreshToken: false`: el PDF solo pide `{ accessToken }`, y sin refresh tokens no hace falta un almacén.
+  - Payload: `{ sub, username, role, amr, iss, aud, jti, iat, exp }`. El rol va en el token porque el PDF lo pide y el front lo usa para ocultar acciones, pero **la API no confía en él**: `JwtAuth` (un `JwtBearerProvider`) vuelve a leer el usuario y su rol de la base en cada petición. Si a un usuario se le quita el rol admin, su token deja de servir para escribir aunque no haya expirado.
+  - Las contraseñas siguen en bcrypt (`bcryptjs`): la carga ya las guarda así (HU-01 CA6). El `PasswordHasher` del paquete usa scrypt; cambiarlo implicaría volver a hashear.
+  - El paquete solo lee `Authorization: Bearer`. Para el campo `token` del body (SEC-06), un middleware de Nest (corre después del parser JSON y antes de los guards) lo copia al header y lo quita del body.
+  - Orden de los guards globales (D-10): `JwtSecretGuard` (401), `AuthenticationGuard` (401) y `AuthorizationGuard` (403). El de autenticación se registra con `globalGuard: false` y `APP_GUARD` para que corra después del de `X-Jwt-Secret`.
+  - Autorización con **políticas** en lugar de `@Roles`: `@Can(ProductPolicy, 'create')`. Una ruta sin `@Can()` ni `@Public()` **se deniega por defecto**; olvidar declarar una ruta nueva no la deja abierta.
+  - Los 401 y 403 de los paquetes traen mensajes en inglés; el filtro global los traduce y les agrega el `requestId` (ADR-06).
 
 **Consecuencias**
 Cada desviación del PDF queda explicada en "Supuestos y decisiones" y se defiende con la observación correspondiente. El contrato visible (rutas, header, formato de respuesta) se mantiene donde no implica un riesgo.

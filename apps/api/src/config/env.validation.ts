@@ -7,6 +7,14 @@ export interface Env {
   API_PORT: number;
   /** Registra `POST /load` (sin token). Solo para la prueba; en producción, `false`. */
   LOAD_ENDPOINT_ENABLED: boolean;
+  /** Secreto con el que la API firma y verifica los JWT. Nunca se toma del cliente (SEC-01). */
+  JWT_SECRET: string;
+  /** Vida del token, por ejemplo `8h` (SEC-03). */
+  JWT_EXPIRES_IN: string;
+  /** Único origen que puede llamar a la API desde el navegador (SEC-11). */
+  CORS_ORIGIN: string;
+  /** `development` agrega el detalle técnico a las respuestas 500 (SEC-08). */
+  NODE_ENV: 'development' | 'production' | 'test';
 }
 
 export class InvalidEnvError extends Error {
@@ -47,6 +55,35 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     problems.push('LOAD_ENDPOINT_ENABLED debe ser true o false');
   }
 
+  const jwtSecret = required(raw, 'JWT_SECRET', problems);
+  if (jwtSecret !== undefined && Buffer.byteLength(jwtSecret) < 32) {
+    // Mínimo de @nestjs/authentication para HS256: un secreto corto se adivina por fuerza bruta.
+    problems.push('JWT_SECRET debe tener al menos 32 bytes');
+  }
+
+  const jwtExpiresIn = required(raw, 'JWT_EXPIRES_IN', problems);
+  if (jwtExpiresIn !== undefined && !/^\d+[smhd]$/.test(jwtExpiresIn)) {
+    problems.push('JWT_EXPIRES_IN debe ser un número seguido de s, m, h o d (por ejemplo 8h)');
+  }
+
+  const corsOrigin = required(raw, 'CORS_ORIGIN', problems);
+  if (corsOrigin !== undefined && !/^https?:\/\/[^/\s]+$/.test(corsOrigin)) {
+    problems.push('CORS_ORIGIN debe ser un origen como http://localhost:3001 (sin ruta)');
+  }
+
+  const nodeEnv = required(raw, 'NODE_ENV', problems);
+  if (nodeEnv !== undefined && !['development', 'production', 'test'].includes(nodeEnv)) {
+    problems.push('NODE_ENV debe ser development, production o test');
+  }
+
   if (problems.length > 0) throw new InvalidEnvError(problems);
-  return { DATABASE_URL: databaseUrl!, API_PORT: apiPort, LOAD_ENDPOINT_ENABLED: loadEndpoint === 'true' };
+  return {
+    DATABASE_URL: databaseUrl!,
+    API_PORT: apiPort,
+    LOAD_ENDPOINT_ENABLED: loadEndpoint === 'true',
+    JWT_SECRET: jwtSecret!,
+    JWT_EXPIRES_IN: jwtExpiresIn!,
+    CORS_ORIGIN: corsOrigin!,
+    NODE_ENV: nodeEnv as Env['NODE_ENV'],
+  };
 }

@@ -76,7 +76,7 @@ _Pendiente._
 | Tipo | Seguridad · Contradicción |
 | Severidad | Alta |
 | Fuente | PDF §7; HU-03 DoD; `.env.example` (`JWT_EXPIRES_IN=1h`) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-01, SEC-05 |
 
 **Qué pide o contiene la fuente**
@@ -99,7 +99,7 @@ B, citando la contradicción con el `.env.example`. C como alternativa si se qui
 Con B y `1h`, una sesión larga del evaluador podría expirar. Se puede usar un valor más largo en el `.env` entregado y documentarlo.
 
 **Decisión final**
-_Pendiente._
+Opción B (2026-12-01): el token expira según `JWT_EXPIRES_IN`, `8h` en el `.env.example`, para que el evaluador no pierda la sesión mientras prueba. Reflejada en ADR-09.
 
 ---
 
@@ -205,7 +205,7 @@ _Pendiente._
 | Tipo | Seguridad · Contradicción |
 | Severidad | Alta |
 | Fuente | PDF §9 ("se usa desde un enlace de la tabla") |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-06, API-03 |
 
 **Qué pide o contiene la fuente**
@@ -228,7 +228,7 @@ B. C solo si se quiere cubrir a un evaluador que pruebe literalmente la ruta del
 Con B, quien pruebe la ruta GET del PDF recibirá 404. Debe quedar explicado en el README.
 
 **Decisión final**
-_Pendiente._
+Opción B (2026-12-01): solo `DELETE /products/:id`, sin alias `GET`. Quien pruebe la ruta del PDF recibe 404; se explica en el README.
 
 ---
 
@@ -302,7 +302,7 @@ _Pendiente._
 | Tipo | Seguridad |
 | Severidad | Media |
 | Fuente | HU-03 CA2 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-02 |
 
 **Qué pide o contiene la fuente**
@@ -322,7 +322,7 @@ _A decidir._ A cumple el criterio de aceptación tal como está escrito; B es la
 Con B, un evaluador que pruebe CA2 al pie de la letra verá un único mensaje. Debe quedar justificado en el README.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01, decisión de la persona): mensajes distintos, como pide HU-03 CA2 («El usuario no existe» y «La contraseña es incorrecta»), con límite de intentos por IP (`@nestjs/throttler`, 10 por minuto, 429). Reflejada en ADR-09.
 
 ---
 
