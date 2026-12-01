@@ -24,3 +24,4 @@ Los prompts están en [`prompts/`](prompts/) y los planes generados en [`planes/
 | 4 | Usar Nest 11 + Jest para cumplir HU-E1 al pie de la letra | **Descartada** | Elegí Nest 12 (última versión, ESM) con Vitest, que es el runner que trae por defecto. La API de tests es la misma de Jest (`describe`/`it`/`expect`); la desviación se justifica en el README |
 | 5 | Dependencias que agrega Nest CLI 12 (`@nestjs/observe`, `@nestjs/mau`) | Descartadas | Envían telemetría o despliegan en servicios externos; no son parte de la prueba |
 | 6 | `.gitattributes` con `eol=lf` | Aceptada | El git local tiene `autocrlf`, que convertía el CSV a CRLF en Windows |
+| 7 | Correcciones al ADR | Modificada | La reescritura del ADR la hice yo; la IA solo lo alineó con TypeORM, Vitest y Nest 12 ESM ([prompt 02](prompts/02-correccion-adr.md)) |
