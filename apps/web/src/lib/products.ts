@@ -29,11 +29,6 @@ export interface ProductInput {
   upcDescription: string;
   categoryCode: string;
   subCategoryCode: string;
-  /** El PDF pide enviarlos (HU-02 CA7); la API los ignora y pone la hora del servidor y el usuario del token. */
-  dateAdded?: string;
-  addedBy?: string;
-  updatedDate?: string;
-  modifiedBy?: string;
 }
 
 export const listProducts = () => apiFetch<Product[]>('/products');

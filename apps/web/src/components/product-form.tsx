@@ -11,7 +11,6 @@ import {
   createProduct,
   formatDate,
   listCategories,
-  listProducts,
   listSubcategories,
   updateProduct,
   type Category,
@@ -53,12 +52,11 @@ export function ProductForm({ product }: { product?: Product }) {
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
-  const [catalog, setCatalog] = useState<Product[]>([]);
 
-  // Listas para el formulario (CA6) y catálogo completo para el aviso temprano de UPC repetido (CA5).
+  // Listas para el formulario (CA6). No se descarga el catálogo para validar el UPC (API-01): la
+  // unicidad la garantiza la API, y su 409 se muestra junto al campo.
   useEffect(() => {
     listCategories().then(setCategories, (error: unknown) => setFailure(errorMessage(error)));
-    listProducts().then(setCatalog, () => undefined);
   }, []);
 
   // Subcategorías de la categoría elegida (HU-E3). Sin categoría, la lista queda vacía y deshabilitada.
@@ -88,23 +86,11 @@ export function ProductForm({ product }: { product?: Product }) {
     setFailure(null);
     const found = validate(values);
     const upc = values.upcCode.trim();
-    // Aviso rápido con la lista ya cargada (CA5). La garantía real es el 409 de la API (API-01).
-    if (!found.upcCode && catalog.some((p) => p.upcCode === upc && p.id !== product?.id)) {
-      found.upcCode = 'El código UPC ya existe';
-    }
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
-    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    const input: ProductInput = {
-      ...values,
-      upcCode: upc,
-      upcDescription: values.upcDescription.trim(),
-      dateAdded: product?.dateAdded ?? now,
-      addedBy: product?.addedBy ?? user?.username,
-      updatedDate: now,
-      modifiedBy: user?.username,
-    };
+    // Sin campos de auditoría: los asigna la API con la hora del servidor y el usuario de la sesión (SEC-09).
+    const input: ProductInput = { ...values, upcCode: upc, upcDescription: values.upcDescription.trim() };
 
     setSaving(true);
     try {

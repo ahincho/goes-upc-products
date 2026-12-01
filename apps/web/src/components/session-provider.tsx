@@ -2,44 +2,64 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { apiFetch } from '@/lib/api';
-import { clearToken, readSession, SESSION_EVENT, setToken, type SessionUser } from '@/lib/session';
+import { broadcastSession, onSessionMessage, type SessionUser } from '@/lib/session';
 
 interface SessionContextValue {
-  /** `undefined` mientras se lee localStorage (antes de hidratar); `null` sin sesión. */
+  /** `undefined` mientras se consulta la API; `null` sin sesión. */
   user: SessionUser | null | undefined;
   login: (username: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  /** Vuelve a preguntar a la API quién es el usuario de la cookie. */
+  refresh: () => Promise<void>;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
+async function fetchCurrentUser(): Promise<SessionUser | null> {
+  try {
+    return await apiFetch<SessionUser>('/auth/me', { redirectOn401: false });
+  } catch {
+    return null;
+  }
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null | undefined>(undefined);
 
+  const refresh = useCallback(async () => setUser(await fetchCurrentUser()), []);
+
   useEffect(() => {
-    const sync = () => setUser(readSession());
-    sync();
-    // `storage` llega cuando otra pestaña cambia el token (HU-03 CA6: cerrar sesión en todas).
-    window.addEventListener('storage', sync);
-    window.addEventListener(SESSION_EVENT, sync);
+    let active = true;
+    fetchCurrentUser().then((current) => active && setUser(current));
+    // Otra pestaña inició o cerró sesión.
+    const unsubscribe = onSessionMessage((message) => {
+      if (message.type === 'logout') setUser(null);
+      else fetchCurrentUser().then(setUser);
+    });
     return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(SESSION_EVENT, sync);
+      active = false;
+      unsubscribe();
     };
   }, []);
 
   const login = useCallback(async (username: string, password: string) => {
-    const { accessToken } = await apiFetch<{ accessToken: string }>('/auth/login', {
+    const session = await apiFetch<{ user: SessionUser }>('/auth/login', {
       method: 'POST',
       body: { username, password },
-      auth: false,
+      redirectOn401: false,
     });
-    setToken(accessToken);
+    setUser(session.user);
+    broadcastSession({ type: 'login' });
   }, []);
 
-  const logout = useCallback(() => clearToken(), []);
+  // La cookie es httpOnly: solo la API puede borrarla.
+  const logout = useCallback(async () => {
+    await apiFetch<void>('/auth/logout', { method: 'POST', redirectOn401: false }).catch(() => undefined);
+    setUser(null);
+    broadcastSession({ type: 'logout' });
+  }, []);
 
-  return <SessionContext.Provider value={{ user, login, logout }}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={{ user, login, logout, refresh }}>{children}</SessionContext.Provider>;
 }
 
 export function useSession(): SessionContextValue {
