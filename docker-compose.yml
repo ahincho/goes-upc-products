@@ -54,6 +54,9 @@ services:
       # Dentro de la red del compose la base es el servicio `db`, no localhost.
       DATABASE_URL: postgresql://${POSTGRES_USER:-prueba}:${POSTGRES_PASSWORD:-prueba123}@db:5432/${POSTGRES_DB:-productos_upc}
       NODE_ENV: production
+      # Dentro de la red del compose el collector es el servicio `otel-collector`. Si la
+      # telemetría está encendida, levantar también el perfil observability.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     ports:
       - "${API_PORT:-3000}:3000"
     volumes:
@@ -68,6 +71,41 @@ services:
       timeout: 3s
       retries: 5
       start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Observabilidad (ADR-07 y ADR-08): collector de OpenTelemetry y Grafana con Tempo (trazas),
+  # Loki (logs) y Prometheus (métricas). Opcional, solo para desarrollo y la demo:
+  #   docker compose --profile observability up -d
+  # y en el .env: OTEL_SDK_DISABLED=false. Grafana queda en http://localhost:3300.
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.162.0
+    container_name: prueba-upc-otel-collector
+    profiles: ["observability"]
+    command: ["--config=/etc/otelcol-contrib/collector.yaml"]
+    volumes:
+      - ./infra/otel/collector.yaml:/etc/otelcol-contrib/collector.yaml:ro
+    ports:
+      # OTLP/HTTP, el único transporte que usa la API.
+      - "4318:4318"
+    depends_on:
+      - lgtm
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  lgtm:
+    image: grafana/otel-lgtm:0.35.0
+    container_name: prueba-upc-lgtm
+    profiles: ["observability"]
+    ports:
+      # Grafana. El 3000 y el 3001 son de la API y del front.
+      - "3300:3000"
     logging:
       driver: json-file
       options:

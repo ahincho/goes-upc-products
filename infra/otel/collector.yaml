@@ -1,0 +1,42 @@
+# OpenTelemetry Collector (ADR-08): recibe OTLP/HTTP de la API, imprime un resumen de cada lote
+# (docker compose logs -f otel-collector) y lo reenvía a Grafana LGTM.
+#
+# La API solo conoce el collector. Cambiar o sumar un backend (Tempo, Loki y Mimir separados,
+# OpenObserve, un SaaS) se hace agregando un exportador aquí, sin tocar el código.
+
+receivers:
+  otlp:
+    protocols:
+      # 0.0.0.0 para que llegue la API que corre en el host (pnpm dev) y la del contenedor.
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Protege al collector de un pico: con poca memoria descarta antes que caerse.
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+  batch: {}
+
+exporters:
+  debug:
+    verbosity: basic
+  otlp_grpc/lgtm:
+    endpoint: lgtm:4317
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug, otlp_grpc/lgtm]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug, otlp_grpc/lgtm]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug, otlp_grpc/lgtm]
