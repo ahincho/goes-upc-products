@@ -10,7 +10,7 @@
 ├─ docs/                ADR.md + observaciones/
 ├─ ia/                  README.md · prompts/ · planes/
 ├─ docker-compose.yml   el entregado (PostgreSQL 16)
-├─ .env / .env.example  versionados a propósito (valores de prueba)
+├─ .env.example         valores dummy; los .env no se versionan (ver prompt 03)
 ├─ .nvmrc               22
 ├─ package.json         scripts de la raíz, packageManager pnpm@12.15.0, engines >=22
 └─ pnpm-workspace.yaml  apps/* + allowBuilds

@@ -25,3 +25,4 @@ Los prompts están en [`prompts/`](prompts/) y los planes generados en [`planes/
 | 5 | Dependencias que agrega Nest CLI 12 (`@nestjs/observe`, `@nestjs/mau`) | Descartadas | Envían telemetría o despliegan en servicios externos; no son parte de la prueba |
 | 6 | `.gitattributes` con `eol=lf` | Aceptada | El git local tiene `autocrlf`, que convertía el CSV a CRLF en Windows |
 | 7 | Correcciones al ADR | Modificada | La reescritura del ADR la hice yo; la IA solo lo alineó con TypeORM, Vitest y Nest 12 ESM ([prompt 02](prompts/02-correccion-adr.md)) |
+| 8 | Versionar el `.env` con valores de prueba, como pide el PDF §10 (la IA lo había propuesto y aplicado) | **Descartada** | Decidí no publicar nunca un `.env`, aunque sea de prueba: solo `.env.example` con valores dummy y `pnpm env:init`. Se reescribió el historial y se recreó el repositorio ([prompt 03](prompts/03-secretos-e-historial.md)) |
