@@ -36,5 +36,43 @@ services:
       db:
         condition: service_healthy
 
+  # API NestJS en un contenedor, con /health como healthcheck (HU-E2).
+  # Opcional: para desarrollo se usa `pnpm dev`. Se levanta con:
+  #   docker compose --profile app up -d --build
+  # Ocupa el puerto 3000: no correr a la vez que `pnpm dev`.
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: prueba-upc-api
+    profiles: ["app"]
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Dentro de la red del compose la base es el servicio `db`, no localhost.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-prueba}:${POSTGRES_PASSWORD:-prueba123}@db:5432/${POSTGRES_DB:-productos_upc}
+      NODE_ENV: production
+    ports:
+      - "${API_PORT:-3000}:3000"
+    volumes:
+      # El CSV para POST /load.
+      - ./data:/repo/data:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 volumes:
   pgdata:
