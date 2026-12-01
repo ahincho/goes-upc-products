@@ -152,6 +152,24 @@ curl http://localhost:3000/health            # {"status":"ok","info":{"database"
 
 Ocupa el puerto 3000: no se corre a la vez que `pnpm dev`. Para el front, `pnpm --filter web dev`.
 
+## Observabilidad (opcional)
+
+La API escribe logs JSON con pino y exporta trazas, métricas y logs por OpenTelemetry a un collector, que los reenvía a Grafana con Tempo, Loki y Prometheus ([ADR-07](docs/ADR.md#adr-07--logging) y [ADR-08](docs/ADR.md#adr-08--monitoreo)). Viene apagada (`OTEL_SDK_DISABLED=true`) y no hace falta para evaluar el proyecto. Para verla:
+
+```bash
+docker compose --profile observability up -d   # collector (4318) y Grafana (3300)
+# en el .env: OTEL_SDK_DISABLED=false
+pnpm dev:api
+```
+
+En Grafana (`http://localhost:3300`), _Explore_:
+
+- **Tempo:** la traza de cada petición, como `GET /products/:id`, con sus consultas a PostgreSQL.
+- **Loki:** los logs con `service_name="catalogo-api"`; cada línea trae su `trace_id`.
+- **Prometheus:** `http_server_request_duration_seconds` por `http_route` y código de respuesta.
+
+Si ya tenías un `.env`, agrega las variables `OTEL_*` del `.env.example`: `OTEL_SDK_DISABLED` es obligatoria y sin ella la API no arranca.
+
 ## Scripts
 
 | Comando | Qué hace |
@@ -169,7 +187,8 @@ Ocupa el puerto 3000: no se corre a la vez que `pnpm dev`. Para el front, `pnpm 
 
 | Carpeta | Contenido |
 |---|---|
-| `apps/api` | API NestJS: `auth/`, `catalog/`, `import/` (carga del CSV), `health/`, `database/` (migraciones) |
+| `apps/api` | API NestJS: `auth/`, `catalog/`, `import/` (carga del CSV), `health/`, `observability/` (pino y OpenTelemetry), `database/` (migraciones) |
+| `infra/otel` | Configuración del collector de OpenTelemetry |
 | `apps/web` | Front Next.js: login, tabla, detalle, formulario |
 | `data/` | `productos.csv` entregado |
 | `docs/` | [ADR](docs/ADR.md) y [observaciones del alcance](docs/observaciones/README.md) |
