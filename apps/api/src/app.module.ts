@@ -5,6 +5,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { bodyTokenMiddleware } from './auth/body-token.middleware.js';
+import { CatalogModule } from './catalog/catalog.module.js';
 import { ROOT_ENV_FILE } from './config/env.paths.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -20,6 +21,7 @@ import { LoadEndpointModule } from './import/import.module.js';
     // autorización lee. Una ruta sin @Can() ni @Public() se deniega por defecto.
     AuthModule,
     AuthorizationModule.forRoot(),
+    CatalogModule,
     ConditionalModule.registerWhen(LoadEndpointModule, (env) => env.LOAD_ENDPOINT_ENABLED === 'true'),
   ],
   controllers: [AppController],
