@@ -18,6 +18,7 @@ corepack enable
 pnpm install
 pnpm env:init     # crea .env y apps/web/.env a partir de los .env.example (no pisa los existentes)
 pnpm db:up        # PostgreSQL 16 (espera a que esté healthy)
+pnpm db:migrate   # crea las tablas con las migraciones de TypeORM
 pnpm dev          # API en http://localhost:3000 y front en http://localhost:3001
 ```
 
@@ -39,6 +40,7 @@ Los archivos `.env` **no se versionan**: el repositorio solo incluye `.env.examp
 |---|---|
 | `pnpm env:init` | Crea los `.env` locales desde los `.env.example` (no pisa los existentes) |
 | `pnpm db:up` / `pnpm db:down` / `pnpm db:reset` | Levanta, detiene o borra la base de datos |
+| `pnpm db:migrate` / `pnpm db:migrate:revert` | Aplica las migraciones pendientes o revierte la última |
 | `pnpm dev` | API y front en modo desarrollo |
 | `pnpm build` | Build de las dos apps |
 | `pnpm test` | Tests de la API (Vitest) |
