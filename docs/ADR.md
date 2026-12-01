@@ -84,8 +84,8 @@ Un solo repositorio con **pnpm workspaces** (pnpm es el gestor de paquetes), sin
 │  └─ web/                 Next.js (puerto 3001)
 ├─ data/productos.csv      copiado del paquete original
 ├─ docker-compose.yml      el entregado, extendido (healthcheck de la API si aplica)
-├─ .env                    valores de prueba (lo exige el PDF)
-├─ .env.example
+├─ .env.example            valores dummy; los .env no se versionan (pnpm env:init)
+├─ scripts/env-init.mjs   crea los .env locales (pnpm env:init)
 ├─ ia/                     uso de IA (obligatorio): README.md, prompts/, planes/
 ├─ docs/
 │  ├─ ADR.md               este documento
@@ -101,7 +101,7 @@ Un solo repositorio con **pnpm workspaces** (pnpm es el gestor de paquetes), sin
 - **pnpm 12** fijado con `"packageManager": "pnpm@12.15.0"`; el evaluador lo activa con `corepack enable` (Node 22 todavía incluye corepack).
 - pnpm 10+ bloquea los scripts de instalación de las dependencias: los permitidos o ignorados se declaran en `allowBuilds` del `pnpm-workspace.yaml` raíz (pnpm solo lee ese archivo en la raíz). Se prefieren dependencias sin compilación nativa (por ejemplo `bcryptjs` en lugar de `bcrypt`).
 - `.gitattributes` con `eol=lf`: evita que `core.autocrlf` convierta el CSV y el código a CRLF en Windows.
-- Next.js solo lee el `.env` de su propia carpeta, así que `apps/web/.env` contiene las variables del front; el `.env` de la raíz es el de la base de datos y la API.
+- Next.js solo lee el `.env` de su propia carpeta, así que `apps/web/.env` contiene las variables del front y el `.env` de la raíz las de la base de datos y la API. Ninguno se versiona: se crean con `pnpm env:init` desde sus `.env.example` (valores dummy); ver SEC-12.
 - No hay paquete compartido (`packages/`) al inicio: los tipos del contrato se definen en cada app. Se agrega `packages/contracts` solo si la duplicación se vuelve un problema.
 - Scripts raíz: `db:up`, `db:down`, `db:migrate`, `load`, `dev`, `dev:api`, `dev:web`, `build`, `test`, `lint`.
 
@@ -163,7 +163,7 @@ El PDF exige cargar "todas las filas tal como vienen" sin perder ningún registr
 **Decisión**
 Un proceso batch en una sola transacción, idempotente, con dos puntos de entrada:
 - **Comando CLI** `pnpm load` (mecanismo principal).
-- **`POST /load`** sin token, habilitado solo si `LOAD_ENDPOINT_ENABLED=true` (activado en el `.env` de la prueba).
+- **`POST /load`** sin token, habilitado solo si `LOAD_ENDPOINT_ENABLED=true` (activado en el `.env.example`).
 
 Pasos:
 1. **Lectura:** parser CSV real (`csv-parse`), en el orden físico del archivo, guardando el número de línea.
