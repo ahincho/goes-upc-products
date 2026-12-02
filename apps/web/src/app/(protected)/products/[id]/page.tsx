@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useIsAdmin } from '@/components/admin-only';
-import { Alert, ConfirmDialog, errorMessage } from '@/components/ui';
+import { Alert, BackLink, ConfirmDialog, button, errorMessage } from '@/components/ui';
 import { useProduct } from '@/components/use-product';
 import { setFlash } from '@/lib/flash';
 import { categoryLabel, deleteProduct, formatDate } from '@/lib/products';
@@ -32,55 +32,77 @@ export default function ProductDetailPage() {
     }
   }
 
-  const rows: Array<[string, string]> = product
+  const groups: Array<{ title: string; rows: Array<[string, string]> }> = product
     ? [
-        ['Id', String(product.id)],
-        ['UPC', product.upcCode],
-        ['Descripción', product.upcDescription ?? '(sin descripción)'],
-        ['Categoría', categoryLabel(product.categoryCode, product.categoryName)],
-        ['Subcategoría', product.subCategoryCode],
-        ['Fecha de alta', formatDate(product.dateAdded)],
-        ['Registrado por', product.addedBy],
-        ['Fecha de modificación', formatDate(product.updatedDate)],
-        ['Modificado por', product.modifiedBy],
+        {
+          title: 'Clasificación',
+          rows: [
+            ['Categoría', categoryLabel(product.categoryCode, product.categoryName)],
+            ['Subcategoría', product.subCategoryCode],
+            ['Id', String(product.id)],
+          ],
+        },
+        {
+          title: 'Auditoría',
+          rows: [
+            ['Fecha de alta', formatDate(product.dateAdded)],
+            ['Registrado por', product.addedBy],
+            ['Fecha de modificación', formatDate(product.updatedDate)],
+            ['Modificado por', product.modifiedBy],
+          ],
+        },
       ]
     : [];
 
   return (
-    <section className="space-y-4">
-      <Link href="/products" className="text-sm text-blue-700 hover:underline">
-        ← Volver a productos
-      </Link>
-      <h1 className="text-2xl font-semibold">Detalle del producto</h1>
+    <section className="max-w-3xl space-y-5">
+      <BackLink />
       {(failure || deleteError) && <Alert flash={{ kind: 'error', message: (failure ?? deleteError)! }} />}
 
       {product ? (
         <>
-          <dl className="max-w-2xl divide-y divide-slate-100 rounded-lg bg-white ring-1 ring-slate-200">
-            {rows.map(([label, value]) => (
-              <div key={label} className="grid grid-cols-3 gap-4 px-5 py-3 text-sm">
-                <dt className="text-slate-500">{label}</dt>
-                <dd className="col-span-2 break-words">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {isAdmin && (
-            <div className="flex gap-3">
-              <Link href={`/products/${product.id}/edit`} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
-                Editar
-              </Link>
-              <button
-                type="button"
-                onClick={() => setConfirming(true)}
-                className="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
-              >
-                Eliminar
-              </button>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-2xl font-semibold tracking-tight text-balance">
+                {product.upcDescription ?? <span className="italic text-slate-500">(sin descripción)</span>}
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
+                UPC <span className="font-mono tabular-nums text-slate-900">{product.upcCode}</span>
+              </p>
             </div>
-          )}
+            {isAdmin && (
+              <div className="flex gap-3">
+                <Link href={`/products/${product.id}/edit`} className={button.primary}>
+                  Editar
+                </Link>
+                <button type="button" onClick={() => setConfirming(true)} className={button.dangerOutline}>
+                  Eliminar
+                </button>
+              </div>
+            )}
+          </div>
+
+          {groups.map((group) => (
+            <section key={group.title} aria-labelledby={`detail-${group.title}`} className="space-y-2">
+              <h2 id={`detail-${group.title}`} className="text-sm font-semibold text-slate-700">
+                {group.title}
+              </h2>
+              <dl className="divide-y divide-slate-100 rounded-lg bg-white ring-1 ring-slate-200">
+                {group.rows.map(([label, value]) => (
+                  <div key={label} className="grid gap-1 px-5 py-3 text-sm sm:grid-cols-3 sm:gap-4">
+                    <dt className="text-slate-500">{label}</dt>
+                    <dd className="break-words tabular-nums sm:col-span-2">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
         </>
       ) : (
-        !failure && <p className="text-slate-500">Cargando…</p>
+        <>
+          <h1 className="text-2xl font-semibold tracking-tight">Detalle del producto</h1>
+          {!failure && <p className="text-slate-500">Cargando…</p>}
+        </>
       )}
 
       <ConfirmDialog
