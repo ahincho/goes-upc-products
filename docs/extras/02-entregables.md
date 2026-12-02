@@ -182,7 +182,7 @@ La prueba encontró que `corepack enable` no existe en Node 25 o superior. El RE
 | Prioridad | Alta |
 | Peso en la evaluación | Afecta a todos los criterios: «los commits posteriores no se consideran» |
 | Fuente | PDF portada, «Reglas del tiempo», y §10 |
-| Estado | Pendiente de revisión |
+| Estado | Cumplida |
 | Relacionada con | [ENV-03](../observaciones/05-entorno-y-entrega.md), ENT-02 |
 
 **Qué pide el PDF**
@@ -213,4 +213,4 @@ A, con un margen de al menos una hora antes de las 04:00 UTC.
 `git status` limpio y `git log origin/main -1` con una hora anterior a las 04:00 UTC.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-02). Los documentos se subieron en el [PR #28](https://github.com/ahincho/goes-upc-products/pull/28), mergeado a las 02:37 UTC (`d79491e`), con el CI en verde y más de una hora de margen. El README enlaza a `docs/requerimientos/preguntas-para-el-po.md`.
