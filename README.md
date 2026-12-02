@@ -127,11 +127,14 @@ Volver a ejecutar la carga no duplica nada ni pisa las ediciones hechas desde el
 ## Pruebas
 
 ```bash
-pnpm test        # 46 pruebas unitarias: validación del CSV, fechas, login, cookie, permisos, configuración
+pnpm test        # 62 pruebas unitarias: CSV, fechas, login, cookie, permisos, producto, errores, configuración
+pnpm test:cov    # las mismas, con el reporte de cobertura
 pnpm test:e2e    # 14 pruebas de punta a punta contra la API real (requiere pnpm db:up)
 ```
 
-Las e2e aplican las migraciones y la carga (las dos son idempotentes) y limpian lo que crean. Cubren lo que pide HU-E1 (obligatorios, UPC único, login y permisos por rol) y comprueban que no quedaron las trampas del PDF: no hay login por `GET`, el token del body se ignora y la auditoría del cliente se rechaza.
+HU-E1 queda cubierta sin base de datos: las unitarias prueban los campos obligatorios y el formato del UPC (`product-input.dto.spec.ts`, con el mismo `ValidationPipe` de la API), el 409 del UPC repetido (`all-exceptions.filter.spec.ts`), el login (`auth.service.spec.ts`) y los permisos por rol (`catalog.policies.spec.ts`).
+
+Las e2e aplican las migraciones y la carga (las dos son idempotentes) y limpian lo que crean. Repiten esas reglas contra la API real y comprueban que no quedaron las trampas del PDF: no hay login por `GET`, el token del body se ignora y la auditoría del cliente se rechaza.
 
 **Vitest y no Jest:** NestJS 12 genera proyectos ESM con Vitest como runner. La API de pruebas es la misma de Jest (`describe`, `it`, `expect`); Jest sobre ESM requiere configuración experimental (ADR-13).
 
@@ -159,6 +162,7 @@ Ocupa el puerto 3000: no se corre a la vez que `pnpm dev`. Para el front, `pnpm 
 | `pnpm dev` | API y front en modo desarrollo |
 | `pnpm build` | Build de las dos apps |
 | `pnpm test` / `pnpm test:e2e` | Pruebas unitarias / de punta a punta de la API |
+| `pnpm test:cov` | Pruebas unitarias con el reporte de cobertura (en `apps/api/coverage/`, ignorado por git) |
 | `pnpm lint` | Lint de las dos apps |
 
 ## Estructura
