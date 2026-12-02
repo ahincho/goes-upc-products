@@ -32,12 +32,12 @@ Los extras «dan puntos adicionales solo si lo obligatorio está completo». La 
 
 | Estado | Cantidad |
 |---|---|
-| Cumplida | 7 |
+| Cumplida | 8 |
 | Parcial | 1 |
-| Pendiente de revisión | 3 |
+| Pendiente de revisión | 2 |
 | **Total** | **11** |
 
-**Para revisar primero, antes de la hora límite:** ENT-05 (subir los documentos sin commitear). Después de la entrega: DEF-01 a DEF-03, para preparar la defensa.
+**Para revisar después de la entrega:** DEF-01 a DEF-03, para preparar la defensa.
 
 ## Índice
 
@@ -57,7 +57,7 @@ Los extras «dan puntos adicionales solo si lo obligatorio está completo». La 
 | ENT-02 | Historial de commits incremental | Media | Cumplida |
 | ENT-03 | Carpeta `ia/` | Alta | Cumplida |
 | ENT-04 | README del proyecto | Media | Cumplida |
-| ENT-05 | Hora límite y documentos sin commitear | Alta | Pendiente de revisión |
+| ENT-05 | Hora límite y documentos sin commitear | Alta | Cumplida |
 
 ### [03 · Sesión de defensa técnica](03-defensa-tecnica.md)
 
