@@ -186,7 +186,7 @@ Ocupa el puerto 3000: no se corre a la vez que `pnpm dev`. Para el front, `pnpm 
 La API escribe logs JSON con pino y exporta trazas, métricas y logs por OpenTelemetry a un collector, que los reenvía a Grafana con Tempo, Loki y Prometheus ([ADR-07](docs/ADR.md#adr-07--logging) y [ADR-08](docs/ADR.md#adr-08--monitoreo)). Viene apagada (`OTEL_SDK_DISABLED=true`) y no hace falta para evaluar el proyecto. Para verla:
 
 ```bash
-docker compose --profile observability up -d   # collector (4318) y Grafana (3300)
+docker compose --profile observability up -d   # collector (4318), Grafana (3300) y Mailpit (8025)
 # en el .env y en apps/web/.env: OTEL_SDK_DISABLED=false
 pnpm dev
 ```
@@ -197,7 +197,7 @@ Grafana y el collector se publican solo en `127.0.0.1`. Sin sesión, Grafana mue
 - **Cambiar la contraseña:** solo se aplica al crear el volumen. Para cambiarla después, borra el volumen o ejecuta `docker exec -e GF_PATHS_DATA=/data/grafana/data prueba-upc-lgtm /otel-lgtm/grafana/bin/grafana cli --homepath /otel-lgtm/grafana admin reset-admin-password <nueva>`. Sin `GF_PATHS_DATA`, el comando dice que cambió la contraseña, pero la cambia en otra base.
 - **Estado del collector:** `curl http://127.0.0.1:13133/` responde 200 si está listo.
 
-El dashboard **Catálogo de Productos UPC** (`http://localhost:3300/d/catalogo-upc`) reúne lo principal de la API y del front: el estado de salud (`UP`, `DEGRADED`, `DOWN`), la tasa, los errores y la latencia por ruta, PostgreSQL, los Web Vitals, los errores vistos por el usuario, el runtime de Node.js por separado para la API y para el servidor de Next.js, los logs y las trazas. Las alertas de API caída, degradada, con muchos 5xx o lenta se cargan también al arrancar (`infra/grafana/provisioning/alerts.yaml`) y se ven en _Alerting > Alert rules_. Todavía no se envían a ningún canal. El front mide en el navegador y envía sus métricas a su propio servidor (`/api/telemetry`), nunca directo al collector: así usa el HTTPS del sitio y el collector no queda expuesto.
+El dashboard **Catálogo de Productos UPC** (`http://localhost:3300/d/catalogo-upc`) reúne lo principal de la API y del front: el estado de salud (`UP`, `DEGRADED`, `DOWN`), la tasa, los errores y la latencia por ruta, PostgreSQL, los Web Vitals, los errores vistos por el usuario, el runtime de Node.js por separado para la API y para el servidor de Next.js, los logs y las trazas. El front mide en el navegador y envía sus métricas a su propio servidor (`/api/telemetry`), nunca directo al collector: así usa el HTTPS del sitio y el collector no queda expuesto.
 
 Para explorar en Grafana, _Explore_:
 
@@ -205,7 +205,35 @@ Para explorar en Grafana, _Explore_:
 - **Loki:** los logs con `service_name="catalogo-api"`; cada línea trae su `trace_id`.
 - **Prometheus:** `http_server_request_duration_seconds` por `http_route` y código de respuesta.
 
-Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*` y `GRAFANA_ADMIN_PASSWORD` de su `.env.example`: `OTEL_SDK_DISABLED` es obligatoria y sin ella la API o el front no arrancan.
+### Alertas por correo
+
+Las alertas y su envío por correo están versionados en `infra/grafana/provisioning/alerts.yaml`, y Grafana los carga cada vez que arranca. Se ven en _Alerting > Alert rules_.
+
+| Alerta | Cuándo se dispara | Severidad |
+|---|---|---|
+| Collector de telemetría caído | El collector deja de enviar sus propias métricas durante 1 minuto | warning |
+| API caída o sin reportar | Readiness `DOWN`, o la API no envía métricas con el collector en pie, durante 1 minuto | critical |
+| API degradada | Readiness `DEGRADED` durante 5 minutos | warning |
+| Respuestas 5xx por encima del 5 % | Durante 5 minutos | critical |
+| Latencia p95 por encima de 1 s | Durante 10 minutos | warning |
+
+Cada alerta envía un correo cuando se dispara y otro cuando se resuelve. Si sigue activa, lo repite cada 4 horas. Si el collector se cae, la API no puede enviar nada: se dispara solo la alerta del collector y no una falsa de API caída.
+
+El correo se configura con estas variables del `.env`. Todas, menos las de usuario y contraseña, son obligatorias: si falta alguna, Grafana no arranca y su log dice cuál.
+
+| Variable | Qué es | Valor de ejemplo |
+|---|---|---|
+| `ALERT_EMAIL_TO` | Destinatarios, separados por punto y coma | `equipo@example.com;soporte@example.com` |
+| `SMTP_HOST` | Servidor SMTP como `host:puerto` | `mailpit:1025` en local |
+| `SMTP_USER` | Usuario del SMTP; vacío si no pide autenticación | vacío con Mailpit |
+| `SMTP_PASSWORD` | Contraseña del SMTP; vacía si no pide autenticación | vacía con Mailpit |
+| `SMTP_FROM` | Remitente | `alertas-catalogo@example.com` |
+
+- **En local, con los valores del `.env.example`:** los correos van a **Mailpit**, un servidor de correo de prueba que levanta el mismo perfil. No sale nada de la máquina, y los correos se leen en `http://localhost:8025`.
+- **Con un servidor real:** cambia `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` y `SMTP_FROM` por los de tu proveedor. Por ejemplo, `smtp.gmail.com:587` con una contraseña de aplicación. Pon tus direcciones en `ALERT_EMAIL_TO` y recrea Grafana con `docker compose --profile observability up -d --force-recreate --no-deps lgtm`. Mailpit deja de hacer falta.
+- **Las credenciales del SMTP** son secretos: van solo en el `.env`, que no se versiona.
+
+Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*`, `GRAFANA_ADMIN_PASSWORD`, `ALERT_EMAIL_TO` y `SMTP_*` de su `.env.example`. `OTEL_SDK_DISABLED` es obligatoria: sin ella, la API o el front no arrancan.
 
 ## Scripts
 

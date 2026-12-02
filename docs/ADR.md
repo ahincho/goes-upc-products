@@ -318,9 +318,9 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
 - **Métrica de salud `health.status`** (en Prometheus, `health_status`): el readiness exportado como número (2 `UP`, 1 `DEGRADED`, 0 `DOWN`), con una serie global (`health_check="readiness"`) y una por dependencia (`database`, `telemetryCollector`).
   - Se evalúa en cada lectura del exportador (cada 15 s), no cuando alguien llama a `/health/ready`, así que no depende de que un monitor lo consulte.
   - La API registra un log en cada cambio de estado, no uno cada 15 s.
-  - Si la serie deja de llegar, la API está caída, tiene la telemetría apagada o no hay collector. Con el collector caído tampoco llegan métricas, así que su caída se ve como "sin datos", no como `DEGRADED`.
+  - Si la serie deja de llegar, la API está caída, tiene la telemetría apagada o no hay collector. Con el collector caído tampoco llegan métricas, así que su caída no se ve como `DEGRADED`. Para distinguirla, el collector envía sus propias métricas directo a Grafana, fuera de sus pipelines (`service.telemetry` en `infra/otel/collector.yaml`). Si dejan de llegar, el collector está caído.
 - **Dashboard "Catálogo de Productos UPC"**, versionado en `infra/grafana/dashboards/catalogo.json` y cargado por provisioning al arrancar Grafana:
-  - Salud: estado actual del readiness, de PostgreSQL y del collector (`UP`, `DEGRADED`, `DOWN` o `SIN DATOS`) y su historial.
+  - Salud: estado actual del readiness y de PostgreSQL según la API (`UP`, `DEGRADED`, `DOWN` o `SIN DATOS`), estado del collector según sus propias métricas (`UP` o `DOWN`) e historial del readiness.
   - API: peticiones por segundo, porcentaje de 5xx, rechazos 401 y 403, latencia p95 total y por ruta, y PostgreSQL (consultas por segundo, latencia p95 y pool de conexiones).
   - Front: Web Vitals p75 con los umbrales de Google (LCP < 2,5 s, INP < 200 ms, CLS < 0,1, FCP < 1,8 s, TTFB < 800 ms), páginas vistas, errores de la API vistos por el usuario, errores de JavaScript y latencia de la API desde el cliente.
   - Runtime de Node.js en dos filas, una por proceso: la API (`catalogo-api`) y el servidor de Next.js (`catalogo-web`). Cada una muestra el retraso y el uso del event loop y el heap. Cada proceso tiene su propio event loop, y mezclarlos en un panel escondía cuál se bloqueaba. El código del navegador no corre en ninguno de los dos.
@@ -330,12 +330,17 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
 
   | Alerta | Condición | Espera | Severidad |
   |---|---|---|---|
-  | API caída o sin reportar | Readiness `DOWN`, o sin la métrica de salud por más de 1 minuto | 1 min | critical |
+  | Collector de telemetría caído | Sin las métricas propias del collector por más de 1 minuto | 1 min | warning |
+  | API caída o sin reportar | Readiness `DOWN`, o sin la métrica de salud con el collector en pie | 1 min | critical |
   | API degradada | Readiness `DEGRADED` | 5 min | warning |
   | Respuestas 5xx por encima del 5 % | Proporción de 5xx en los últimos 5 minutos | 5 min | critical |
   | Latencia p95 por encima de 1 s | p95 de todas las rutas en los últimos 5 minutos | 10 min | warning |
 
-  No hay punto de contacto configurado: las alertas se ven en Grafana (_Alerting > Alert rules_), pero no se envían. Recibirlas por correo, Slack o webhook es agregar un contact point en el mismo archivo.
+  - **Envío por correo.** El mismo archivo define el contact point "Correo del equipo" y la política de envío: un correo por alerta, otro cuando se resuelve, y una repetición cada 4 h si sigue activa.
+    - El destinatario sale de `ALERT_EMAIL_TO` y el servidor, de `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` y `SMTP_FROM`. Todas son obligatorias, menos el usuario y la contraseña, y las valida `infra/grafana/entrypoint.sh` antes de arrancar Grafana.
+    - En local, el perfil levanta **Mailpit**, un SMTP de prueba que guarda los correos sin enviarlos y los muestra en `http://localhost:8025`. Con un proveedor real basta cambiar esas variables.
+  - **Sin falsas alarmas cuando cae el collector.** Con el collector caído no llega nada de la API. Por eso "API caída" solo se evalúa cuando el collector sí reporta, y sin datos conserva su último estado (`KeepLast`): no se dispara en falso ni se da por resuelta una caída que no se puede ver.
+  - **Por qué el collector envía sus métricas directo a Grafana.** Así no hace falta reemplazar la configuración de Prometheus de la imagen `otel-lgtm`, que no tiene scrapes.
 
 **Para producción**
 `grafana/otel-lgtm` está pensado para desarrollo y demos: guarda todo en un solo volumen local, sin retención configurada ni alta disponibilidad. En producción la API no cambia; solo cambian los exportadores del collector:
@@ -346,7 +351,7 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
 | Un solo VPS pequeño | **OpenObserve** en un contenedor, que recibe OTLP y guarda las tres señales con poca memoria |
 | Sin infraestructura propia | Grafana Cloud, con el exportador del collector apuntando a su endpoint OTLP |
 
-En cualquier escenario se suma un chequeo **externo** a `/health/ready` con alertas (`DEGRADED` avisa, `DOWN` despierta a alguien) (si el servidor se cae, un monitor alojado en él no avisa), además de un contact point real para las alertas versionadas.
+En cualquier escenario se suma un chequeo **externo** a `/health/ready` con alertas (`DEGRADED` avisa, `DOWN` despierta a alguien) (si el servidor se cae, un monitor alojado en él no avisa), y las variables `SMTP_*` apuntan a un proveedor de correo real en vez de Mailpit.
 
 **Alternativas descartadas**
 - Enviar directo del SDK al backend, sin collector: más simple, pero cada cambio de backend, de muestreo o de filtrado toca la configuración de cada servicio. El collector deja eso fuera de la API.
