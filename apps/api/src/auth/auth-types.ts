@@ -7,7 +7,3 @@ declare module '@nestjs/authentication' {
     refreshTokens: false;
   }
 }
-
-/** Emisor y audiencia de los tokens: se escriben al firmar y se exigen al verificar. */
-export const TOKEN_ISSUER = 'catalogo-upc-api';
-export const TOKEN_AUDIENCE = 'catalogo-upc-web';
