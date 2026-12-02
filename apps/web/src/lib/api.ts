@@ -1,5 +1,5 @@
 import { API_URL } from './config';
-import { broadcastSession } from './session';
+import { broadcastSession, logoutReasonFor } from './session';
 
 export interface FieldError {
   field: string;
@@ -62,8 +62,9 @@ export async function apiFetch<T>(path: string, { method = 'GET', body, redirect
       typeof data?.requestId === 'string' ? data.requestId : undefined,
     );
     if (response.status === 401 && redirectOn401) {
-      broadcastSession({ type: 'logout', reason: message });
-      window.location.replace(`/login?motivo=${encodeURIComponent(message)}`);
+      const reason = logoutReasonFor(message);
+      broadcastSession({ type: 'logout', reason });
+      window.location.replace(`/login?motivo=${reason}`);
     }
     throw error;
   }

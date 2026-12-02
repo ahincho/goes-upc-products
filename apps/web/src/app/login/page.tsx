@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react
 import { useSession } from '@/components/session-provider';
 import { button } from '@/components/ui';
 import { ApiError } from '@/lib/api';
+import { logoutNotice } from '@/lib/session';
 
 const subscribeToNothing = () => () => undefined;
 
@@ -21,9 +22,10 @@ export default function LoginPage() {
     if (user) router.replace('/products');
   }, [user, router]);
 
-  // Motivo por el que se cerró la sesión (token vencido o inválido), lo deja el cliente HTTP en la URL.
+  // Motivo por el que se cerró la sesión (token vencido o inválido): el cliente HTTP deja un código en
+  // la URL y aquí se traduce a un texto fijo. Un valor desconocido no muestra nada.
   const search = useSyncExternalStore(subscribeToNothing, () => window.location.search, () => '');
-  const notice = new URLSearchParams(search).get('motivo');
+  const notice = logoutNotice(new URLSearchParams(search).get('motivo'));
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
