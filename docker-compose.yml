@@ -106,6 +106,10 @@ services:
     ports:
       # Grafana. El 3000 y el 3001 son de la API y del front.
       - "3300:3000"
+    volumes:
+      # Dashboard "Catálogo de Productos UPC", cargado al arrancar (infra/grafana).
+      - ./infra/grafana/provisioning/catalogo.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/catalogo.yaml:ro
+      - ./infra/grafana/dashboards:/otel-lgtm/catalogo-dashboards:ro
     logging:
       driver: json-file
       options:

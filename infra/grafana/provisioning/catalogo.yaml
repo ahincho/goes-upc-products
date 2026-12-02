@@ -1,0 +1,12 @@
+# Carga el dashboard del catálogo en Grafana al arrancar (ADR-08). El compose monta este archivo
+# en la carpeta de provisioning de grafana/otel-lgtm, junto a los dashboards que trae la imagen.
+apiVersion: 1
+
+providers:
+  - name: "Catálogo de Productos UPC"
+    type: file
+    # Los cambios hechos en la interfaz no se guardan en el archivo: se editan en el JSON.
+    allowUiUpdates: false
+    options:
+      path: /otel-lgtm/catalogo-dashboards
+      foldersFromFilesStructure: false
