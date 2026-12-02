@@ -158,17 +158,19 @@ La API escribe logs JSON con pino y exporta trazas, métricas y logs por OpenTel
 
 ```bash
 docker compose --profile observability up -d   # collector (4318) y Grafana (3300)
-# en el .env: OTEL_SDK_DISABLED=false
-pnpm dev:api
+# en el .env y en apps/web/.env: OTEL_SDK_DISABLED=false
+pnpm dev
 ```
 
-En Grafana (`http://localhost:3300`), _Explore_:
+El dashboard **Catálogo de Productos UPC** (`http://localhost:3300/d/catalogo-upc`) reúne lo principal de la API y del front: tasa, errores y latencia por ruta, PostgreSQL, Web Vitals, errores vistos por el usuario, runtime de Node, logs y trazas. El front mide en el navegador y envía sus métricas a su propio servidor (`/api/telemetry`), nunca directo al collector: así usa el HTTPS del sitio y el collector no queda expuesto.
+
+Para explorar en Grafana, _Explore_:
 
 - **Tempo:** la traza de cada petición, como `GET /products/:id`, con sus consultas a PostgreSQL.
 - **Loki:** los logs con `service_name="catalogo-api"`; cada línea trae su `trace_id`.
 - **Prometheus:** `http_server_request_duration_seconds` por `http_route` y código de respuesta.
 
-Si ya tenías un `.env`, agrega las variables `OTEL_*` del `.env.example`: `OTEL_SDK_DISABLED` es obligatoria y sin ella la API no arranca.
+Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*` de su `.env.example`: `OTEL_SDK_DISABLED` es obligatoria y sin ella la API o el front no arrancan.
 
 ## Scripts
 
@@ -189,6 +191,7 @@ Si ya tenías un `.env`, agrega las variables `OTEL_*` del `.env.example`: `OTEL
 |---|---|
 | `apps/api` | API NestJS: `auth/`, `catalog/`, `import/` (carga del CSV), `health/`, `observability/` (pino y OpenTelemetry), `database/` (migraciones) |
 | `infra/otel` | Configuración del collector de OpenTelemetry |
+| `infra/grafana` | Dashboard de Grafana y su provisioning |
 | `apps/web` | Front Next.js: login, tabla, detalle, formulario |
 | `data/` | `productos.csv` entregado |
 | `docs/` | [ADR](docs/ADR.md) y [observaciones del alcance](docs/observaciones/README.md) |

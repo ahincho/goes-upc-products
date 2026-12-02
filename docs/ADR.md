@@ -258,14 +258,25 @@ Se necesita poder diagnosticar errores y auditar operaciones. El PDF describe "u
 - **Configuración con las variables estándar** `OTEL_*`. `OTEL_SDK_DISABLED` es obligatoria, como el resto de las variables del proyecto, y en el `.env.example` vale `true`: sin el stack de observabilidad no instrumenta ni abre conexiones. Con `false` son obligatorias `OTEL_EXPORTER_OTLP_ENDPOINT` y `OTEL_SERVICE_NAME`; si falta alguna, la API no arranca y lo dice.
 - **Rotación de logs en el compose:** los servicios declaran `logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }`, para que stdout no llene el disco del servidor.
 
+**Decisión: el front (Next.js)**
+- **El navegador nunca habla con el collector.** Envía sus eventos con `sendBeacon` a `POST /api/telemetry`, un route handler del propio front, que los registra como métricas de OpenTelemetry; el servidor de Next.js las exporta al collector junto con sus trazas (`src/instrumentation.ts`, el mecanismo oficial de Next.js). Así:
+  - **TLS:** el envío usa el mismo origen y el mismo HTTPS que la página. Un navegador bloquea las peticiones a `http://collector:4318` desde un sitio `https://` (contenido mixto), y exponer el collector con su propio certificado obligaría a publicarlo en internet.
+  - **Sin CORS ni credenciales en el navegador:** el collector no acepta orígenes externos ni tokens visibles en el JavaScript.
+  - **El tramo servidor → collector** va por la red interna. En producción, si el collector está en otra máquina, `OTEL_EXPORTER_OTLP_ENDPOINT` usa `https://` (el exportador OTLP soporta TLS; una CA privada se agrega con `NODE_EXTRA_CA_CERTS`), o se pone un collector local en la misma máquina.
+- **Qué se mide en el navegador:** Web Vitals (TTFB, FCP, LCP, INP y CLS, con `useReportWebVitals` de Next.js), páginas vistas, latencia y estado de cada llamada a la API vista desde el cliente (incluye la red, que la métrica del servidor no ve; estado 0 = sin conexión) y errores de JavaScript no capturados.
+- **`/api/telemetry` es público** (el login también mide), así que valida todo contra listas cerradas: páginas y rutas conocidas (`/products/42` → `/products/[id]`), métricas y calificaciones de Web Vitals, métodos y rangos numéricos. Un valor libre en una etiqueta crearía una serie nueva en Prometheus por cada valor distinto. Cuerpo máximo de 16 KB y 50 eventos; responde siempre 204.
+- El servidor de Next.js no traza `/api/telemetry` (un sampler lo descarta) y exporta las métricas de su runtime de Node.
+- Mismas variables que la API, en `apps/web/.env`, con `OTEL_SERVICE_NAME=catalogo-web`.
+
 **Alternativas descartadas**
+- SDK web de OpenTelemetry o Grafana Faro en el navegador, exportando directo al collector: trazas del navegador y propagación de `traceparent` hasta la API, pero con el collector expuesto, CORS y el problema de TLS de arriba. La propagación además obliga a aceptar `traceparent` en el CORS de la API. Queda como evolución si hace falta seguir una petición desde el clic.
 - `@opentelemetry/auto-instrumentations-node`: trae unas 40 instrumentaciones y detectores de nubes que no se usan, y las de Nest y Express no funcionan con NestJS 12 en ESM.
 - Cargar el SDK con `node --import` y el hook de ESM: obliga a cambiar los scripts de `nest start`, y con `register` como primer import ya se trazan HTTP y PostgreSQL. Se retoma si upstream publica la instrumentación de NestJS 12 basada en ese hook.
 - Agentes propietarios (Datadog, New Relic): atan el código a un proveedor.
 - Escribir logs a archivo desde la aplicación: duplica lo que Docker ya hace y complica la rotación.
 
 **Consecuencias**
-Cada línea de log lleva su `trace_id`: con el `requestId` que reporta soporte se encuentra el log y, desde él, la traza completa (HTTP → consultas SQL). Cambiar de backend es configuración del collector ([ADR-08](#adr-08--monitoreo)), no código. Quien ya tenía un `.env` tiene que agregar las variables `OTEL_*` del `.env.example`.
+Cada línea de log lleva su `trace_id`: con el `requestId` que reporta soporte se encuentra el log y, desde él, la traza completa (HTTP → consultas SQL). Cambiar de backend es configuración del collector ([ADR-08](#adr-08--monitoreo)), no código. Quien ya tenía un `.env` o un `apps/web/.env` tiene que agregar las variables `OTEL_*` de su `.env.example`.
 
 ---
 
@@ -282,7 +293,13 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
   - `otel-collector` (`otel/opentelemetry-collector-contrib`), que recibe OTLP/HTTP en el puerto 4318, protege su memoria con `memory_limiter`, agrupa en lotes y reenvía. Su configuración está en `infra/otel/collector.yaml`.
   - `lgtm` (`grafana/otel-lgtm`): Grafana en `http://localhost:3300` con **Tempo** (trazas), **Loki** (logs) y **Prometheus** (métricas) ya conectados entre sí.
 - No arranca por defecto: `docker compose up -d` sigue levantando solo la base. Para verlo: `docker compose --profile observability up -d` y `OTEL_SDK_DISABLED=false`.
-- Métricas disponibles: `http.server.request.duration` por ruta y código de respuesta (tasa, errores y latencia de cada endpoint), duración de las consultas a PostgreSQL y las del runtime de Node (event loop, memoria, GC).
+- Métricas disponibles: `http.server.request.duration` por ruta y código de respuesta (tasa, errores y latencia de cada endpoint), duración de las consultas a PostgreSQL, las del navegador (Web Vitals, llamadas a la API, errores de JavaScript) y las del runtime de Node de la API y del servidor de Next.js.
+- **Dashboard "Catálogo de Productos UPC"**, versionado en `infra/grafana/dashboards/catalogo.json` y cargado por provisioning al arrancar Grafana:
+  - API: peticiones por segundo, porcentaje de 5xx, rechazos 401 y 403, latencia p95 total y por ruta, y PostgreSQL (consultas por segundo, latencia p95 y pool de conexiones).
+  - Front: Web Vitals p75 con los umbrales de Google (LCP < 2,5 s, INP < 200 ms, CLS < 0,1, FCP < 1,8 s, TTFB < 800 ms), páginas vistas, errores de la API vistos por el usuario, errores de JavaScript y latencia de la API desde el cliente.
+  - Runtime de los dos procesos: retraso y uso del event loop, y heap.
+  - Logs WARN y ERROR de la API (Loki) y trazas con 4xx, 5xx o más de 100 ms (Tempo). OpenTelemetry marca como error solo los 5xx de un servidor, así que los 4xx se filtran por código.
+  - Se edita en el JSON: la interfaz no guarda los cambios (`allowUiUpdates: false`), para que el dashboard del repositorio sea la única versión.
 
 **Para producción**
 `grafana/otel-lgtm` está pensado para desarrollo y demos: guarda los datos dentro del contenedor y no tiene alta disponibilidad. En producción la API no cambia; solo cambian los exportadores del collector:
