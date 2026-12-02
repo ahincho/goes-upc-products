@@ -1,0 +1,27 @@
+$kind: http-request
+name: "Crear con UPC repetido (409)"
+method: POST
+url: '{{base_url}}/products'
+order: 4000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "upcCode": "{{new_upc}}",
+      "upcDescription": "Repetido",
+      "categoryCode": "LAC",
+      "subCategoryCode": "LAC-LEC"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 409', () => pm.response.to.have.status(409));
+      pm.test('usa el formato de error común', () => {
+        const b = pm.response.json();
+        pm.expect(b).to.include.keys('statusCode', 'error', 'message', 'requestId', 'path', 'timestamp');
+        pm.expect(b.message).to.eql("El código UPC ya existe");
+      });

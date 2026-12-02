@@ -1,0 +1,4 @@
+$kind: collection
+name: "Productos"
+description: "CRUD con la sesión del admin (HU-02). Crea un producto con un UPC aleatorio y lo elimina al final."
+order: 4000

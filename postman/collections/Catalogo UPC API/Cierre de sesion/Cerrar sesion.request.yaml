@@ -1,0 +1,10 @@
+$kind: http-request
+name: "Cerrar sesión"
+method: POST
+url: '{{base_url}}/auth/logout'
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 204', () => pm.response.to.have.status(204));

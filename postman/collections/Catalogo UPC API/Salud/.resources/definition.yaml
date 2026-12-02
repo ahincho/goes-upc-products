@@ -1,0 +1,4 @@
+$kind: collection
+name: "Salud"
+description: "GET /health es público: no pide sesión (HU-E2, CU-10)."
+order: 1000

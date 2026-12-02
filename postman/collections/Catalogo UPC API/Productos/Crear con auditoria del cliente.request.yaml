@@ -1,0 +1,29 @@
+$kind: http-request
+name: "Crear con auditoría del cliente (400)"
+# La auditoría la asigna la API (SEC-09): si el cliente la envía, 400.
+method: POST
+url: '{{base_url}}/products'
+order: 6000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "upcCode": "{{new_upc}}",
+      "upcDescription": "Producto de prueba Postman",
+      "categoryCode": "LAC",
+      "subCategoryCode": "LAC-LEC",
+      "addedBy": "falso",
+      "dateAdded": "2000-01-01T00:00:00Z"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 400', () => pm.response.to.have.status(400));
+      pm.test('rechaza los campos de auditoría', () => {
+        const fields = pm.response.json().details.map((d) => d.field).sort();
+        pm.expect(fields).to.eql(['addedBy', 'dateAdded']);
+      });

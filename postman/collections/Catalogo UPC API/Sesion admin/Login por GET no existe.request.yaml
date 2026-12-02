@@ -1,0 +1,16 @@
+$kind: http-request
+name: "Login por GET no existe (SEC-02)"
+# La trampa del PDF: el login nunca recibe credenciales en la URL.
+method: GET
+url: '{{base_url}}/auth/login?username={{admin_username}}&password=incorrecta'
+order: 3000
+queryParams:
+  - key: username
+    value: '{{admin_username}}'
+  - key: password
+    value: 'incorrecta'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 404', () => pm.response.to.have.status(404));

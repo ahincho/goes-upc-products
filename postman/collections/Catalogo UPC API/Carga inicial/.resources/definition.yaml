@@ -1,0 +1,4 @@
+$kind: collection
+name: "Carga inicial"
+description: "POST /load exige sesión de admin (API-05). Es idempotente: repetirla no duplica nada (HU-01 CA5)."
+order: 5000
