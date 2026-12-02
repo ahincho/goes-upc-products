@@ -85,8 +85,10 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
+              # max() quita las etiquetas de la serie: así la API reportando DOWN y la API sin reportar
+              # (vector(0)) son la misma instancia de alerta, y no una que se resuelve y otra que se dispara.
               expr: >-
-                last_over_time(health_status{job="catalogo-api", health_check="readiness"}[1m])
+                max(last_over_time(health_status{job="catalogo-api", health_check="readiness"}[1m]))
                 or on() (vector(0) and on() count(last_over_time(otelcol_process_uptime_seconds_total{job="otel-collector"}[1m])))
               instant: true
           - refId: B
@@ -124,7 +126,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: last_over_time(health_status{job="catalogo-api", health_check="readiness"}[1m])
+              expr: max(last_over_time(health_status{job="catalogo-api", health_check="readiness"}[1m]))
               instant: true
           - refId: B
             datasourceUid: __expr__
