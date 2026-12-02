@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prueba de humo de la imagen de la API: arranca el contenedor contra la base del job (el CMD aplica
-# las migraciones) y espera a que /health responda 200, lo que confirma que la API llega a la base.
+# las migraciones), espera a que /health responda 200 y comprueba que corre sin root y envía las
+# cabeceras de seguridad.
 # Uso: smoke-test-api-image.sh <imagen>. Lee la configuración de la API del entorno del job.
 set -euo pipefail
 
@@ -35,4 +36,24 @@ for _ in $(seq 1 30); do
 done
 curl -fsS -o /dev/null "$url" || fail "La API no respondió 200 en /health después de 60 segundos"
 
-echo "Imagen de la API verificada: aplica las migraciones, arranca y responde 200 en /health."
+# Sin root: si alguien llega a ejecutar algo en el contenedor, no tiene privilegios (OWASP A02).
+user="$(docker exec "$container" id -un)"
+[ "$user" != "root" ] || fail "La imagen de la API corre como root"
+docker exec "$container" sh -c 'test ! -w dist/main.js' || fail "El proceso de la API puede modificar su propio código"
+
+# Las cabeceras de seguridad tal como las envía la imagen, con el NODE_ENV del job.
+headers="$(curl -fsS -D - -o /dev/null "$url" | tr -d '\r')"
+require_header() {
+  grep -qi "^$1" <<<"$headers" || fail "La API no envía la cabecera $1"
+}
+if grep -qi '^x-powered-by:' <<<"$headers"; then
+  fail "La API anuncia X-Powered-By"
+fi
+require_header "x-content-type-options: nosniff"
+require_header "x-frame-options: DENY"
+require_header "content-security-policy: default-src 'none'; frame-ancestors 'none'"
+if [ "$NODE_ENV" = "production" ]; then
+  require_header "strict-transport-security: max-age="
+fi
+
+echo "Imagen de la API verificada: migra, arranca como $user sin poder escribir su código y responde /health con las cabeceras de seguridad."

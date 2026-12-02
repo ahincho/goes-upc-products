@@ -1,7 +1,7 @@
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
 /**
- * Credenciales: en el body de `POST /auth/login` o en la query de `GET /auth/login`.
+ * Credenciales: solo en el body de `POST /auth/login`, nunca en la URL (SEC-02).
  * Con `stopAtFirstError`, class-validator evalúa los decoradores de abajo hacia arriba:
  * el de obligatorio va último para que sea el primero en reportarse.
  */
