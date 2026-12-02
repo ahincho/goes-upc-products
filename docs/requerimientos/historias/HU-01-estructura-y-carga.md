@@ -93,7 +93,7 @@ Característica: Estructura del catálogo y carga inicial
 
 | Ítem | Cómo se verifica |
 |---|---|
-| Modelo creado de forma reproducible | `pnpm db:up` y las migraciones de TypeORM sobre una base vacía crean las seis tablas de D-08 |
+| Modelo creado de forma reproducible | `pnpm db:up` y las migraciones de TypeORM sobre una base vacía crean las siete tablas de D-08 |
 | Carga ejecutable con un comando documentado | `pnpm load` aparece en el README y termina con el resumen de CA4 |
 | Relaciones Categoría → SubCategoría → Producto respetadas en la base | Llaves foráneas y `CHECK` en la migración; insertar un producto con una subcategoría inexistente falla |
 

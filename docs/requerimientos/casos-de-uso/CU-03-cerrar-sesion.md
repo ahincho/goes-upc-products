@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Actor principal | Manager o Administrador |
-| Otros participantes | Front (Next.js) · API (NestJS) |
+| Otros participantes | Front (Next.js) · API (NestJS) · BD (PostgreSQL) |
 | Prioridad | Obligatorio |
 | Historias | HU-03 CA6 |
 | Endpoints | `POST /auth/logout` |
@@ -26,24 +26,29 @@ El usuario pulsa «Cerrar sesión».
 |---|---|---|
 | 1 | Usuario | Pulsa «Cerrar sesión». |
 | 2 | Front | Envía `POST /auth/logout` con `credentials: 'include'`. |
-| 3 | API | Responde `204 No Content` con un `Set-Cookie` que borra `catalogo_session`. La cookie es httpOnly: solo la API puede borrarla. |
-| 4 | Front | Limpia el estado de sesión (usuario y rol) y avisa a las otras pestañas con `BroadcastChannel`. |
-| 5 | Front | Redirige a `/login`. |
+| 3 | API | Borra la cookie con un `Set-Cookie` vacío: es httpOnly y solo la API puede borrarla. |
+| 4 | API | Verifica el JWT de la cookie y guarda su `jti` en `revoked_tokens` hasta su expiración (`exp`). De paso purga las revocaciones vencidas. |
+| 5 | API | Responde `204 No Content`. |
+| 6 | Front | Limpia el estado de sesión (usuario y rol) y avisa a las otras pestañas con `BroadcastChannel`. |
+| 7 | Front | Redirige a `/login`. |
 
 ## Flujos alternos
-- **A1 (cierre automático).** Cualquier petición a la API devuelve `401` (sesión expirada o inválida) → el front vuelve a `/login` con el motivo, por ejemplo «La sesión expiró; inicia sesión de nuevo».
-- **A2 (otras pestañas).** Las demás pestañas reciben el aviso del paso 4 y también vuelven a `/login`.
+- **A1 (cierre automático).** Cualquier petición a la API devuelve `401` (sesión expirada, revocada o inválida) → el front vuelve a `/login?motivo=expired` o `/login?motivo=invalid` y muestra un texto fijo: «La sesión expiró; inicia sesión de nuevo» o «Tu sesión ya no es válida; inicia sesión de nuevo». El texto no sale de la URL: un enlace manipulado no puede mostrar un mensaje arbitrario.
+- **A2 (otras pestañas).** Las demás pestañas reciben el aviso del paso 6 y también vuelven a `/login`.
 - **A3 (botón «Atrás»).** Si el navegador restaura una pantalla protegida desde su caché, el front vuelve a consultar `GET /auth/me`; sin sesión, redirige a `/login`.
+- **A4 (sin sesión válida).** Si la cookie no trae un JWT válido (ya expiró o es inválido), la API solo la borra y responde `204`: no hay nada que revocar.
 
 ## Excepciones
 - Si `POST /auth/logout` falla (por ejemplo, la API no responde), el front limpia igual su estado y vuelve a `/login`. La cookie expira sola según `JWT_EXPIRES_IN`.
+- Si la revocación falla después de borrar la cookie (por ejemplo, la base no responde), la API responde `500` con `requestId`; el navegador igual queda sin sesión, porque la cookie se borró primero.
 
 ## Reglas de negocio
 
 | ID | Regla | Fuente |
 |---|---|---|
 | RN-01 | Cerrar sesión borra la cookie de sesión en la API | HU-03 CA6; [SEC-05](../../observaciones/01-seguridad.md) |
-| RN-02 | El JWT no se revoca en el servidor: si alguien lo copió antes del cierre, sigue siendo válido hasta su expiración (`8h`). Es una limitación conocida del diseño con JWT sin lista de revocación; la cookie httpOnly impide que un script lo copie | [SEC-03](../../observaciones/01-seguridad.md) |
+| RN-02 | Cerrar sesión revoca el token: una copia de la cookie deja de servir y recibe `401` «La sesión se cerró; inicia sesión de nuevo». Se revoca solo esa sesión; las de otros navegadores del mismo usuario siguen | ADR-09; OWASP A07 |
+| RN-04 | Un token sin `jti` no se acepta, porque no se podría revocar | ADR-09 |
 | RN-03 | Después de cerrar sesión, cualquier ruta protegida redirige a `/login` | ADR-12 |
 
 ## Datos
@@ -65,15 +70,15 @@ Set-Cookie: catalogo_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Ht
 
 | HU · CA | Paso o excepción | Prueba |
 |---|---|---|
-| HU-03 CA6 | Pasos 1–5 | e2e: `POST /auth/logout` borra la cookie; navegador: después de cerrar sesión, «Atrás» lleva a `/login` y la API responde 401 |
-| HU-03 CA3 | A1 | Navegador: con un JWT alterado, la primera petición lleva a `/login` con «El token no es válido» |
+| HU-03 CA6 | Pasos 1–7 | e2e: `POST /auth/logout` borra la cookie y el mismo token recibe después 401 «La sesión se cerró»; navegador: después de cerrar sesión, «Atrás» lleva a `/login` |
+| HU-03 CA3 | A1 | Navegador: con un JWT alterado, la primera petición lleva a `/login` con «Tu sesión ya no es válida; inicia sesión de nuevo» |
 
 ## Trazabilidad
 - **Observaciones:** [SEC-03, SEC-05](../../observaciones/01-seguridad.md).
 - **ADR:** [ADR-09](../../ADR.md), ADR-12.
 
 ## Preguntas abiertas
-- Si se quisiera revocar tokens (por ejemplo, al cambiar un rol), haría falta un `tokenVersion` en la tabla de usuarios (opción C de SEC-03). Fuera del alcance actual; el rol ya se vuelve a leer de la base en cada petición.
+Ninguna. Revocar todas las sesiones de un usuario a la vez (por ejemplo, al cambiar su contraseña) necesitaría una versión de sesión por usuario; ADR-09 explica por qué se descartó. El rol ya se vuelve a leer de la base en cada petición.
 
 ## Historial
 
@@ -81,3 +86,4 @@ Set-Cookie: catalogo_session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Ht
 |---|---|
 | 2026-12-01 | Creación |
 | 2026-12-01 | La sesión es una cookie httpOnly: el cierre pasa por `POST /auth/logout`; aviso entre pestañas con `BroadcastChannel` |
+| 2026-12-01 | Se alinea con el código: el cierre revoca el token (`revoked_tokens`) y el front muestra el motivo con un código fijo |

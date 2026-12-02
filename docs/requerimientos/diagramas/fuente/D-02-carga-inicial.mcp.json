@@ -41,5 +41,5 @@
 {"type":"cameraUpdate","width":1600,"height":1200,"x":-245,"y":-10},
 {"type":"rectangle","id":"nres","x":0,"y":970,"width":1110,"height":70,"backgroundColor":"#d3f9d8","fillStyle":"solid","strokeColor":"#22c55e","roundness":{"type":3},"label":{"text":"Resultado esperado con el CSV entregado: 120 filas · 109 productos · 11 rechazadas\n3 advertencias · 5 categorías · 17 subcategorías","fontSize":16}},
 {"type":"rectangle","id":"nerr","x":0,"y":1055,"width":1110,"height":70,"backgroundColor":"#ffc9c9","fillStyle":"solid","strokeColor":"#ef4444","roundness":{"type":3},"label":{"text":"Cualquier error entre BEGIN y COMMIT → ROLLBACK completo; se puede volver a ejecutar (E5).\nPOST /load exige sesión de administrador (401 sin sesión, 403 si es manager).","fontSize":16}},
-{"type":"text","id":"footer","x":0,"y":1140,"text":"D-02 · CU-01 · Borrador 2026-12-01 · Especificación: docs/requerimientos/casos-de-uso/CU-01-carga-inicial.md","fontSize":14,"strokeColor":"#757575"}
+{"type":"text","id":"footer","x":0,"y":1140,"text":"D-02 · CU-01 · Vigente 2026-12-01 · Especificación: docs/requerimientos/casos-de-uso/CU-01-carga-inicial.md","fontSize":14,"strokeColor":"#757575"}
 ]
