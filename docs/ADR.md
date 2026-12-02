@@ -315,12 +315,27 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
   - **Persistencia:** las métricas, los logs, las trazas y la base de Grafana viven en el volumen `lgtm-data` y sobreviven a recrear el contenedor. El dashboard no depende del volumen: se carga del repositorio en cada arranque.
   - **Estado del collector:** su imagen no trae shell ni cliente HTTP, así que Docker no puede ejecutarle un healthcheck. La extensión `health_check` publica su estado en `127.0.0.1:13133`, y la API lo ve como `DEGRADED` en el readiness.
 - Métricas disponibles: `http.server.request.duration` por ruta y código de respuesta (tasa, errores y latencia de cada endpoint), duración de las consultas a PostgreSQL, las del navegador (Web Vitals, llamadas a la API, errores de JavaScript) y las del runtime de Node de la API y del servidor de Next.js.
+- **Métrica de salud `health.status`** (en Prometheus, `health_status`): el readiness exportado como número (2 `UP`, 1 `DEGRADED`, 0 `DOWN`), con una serie global (`health_check="readiness"`) y una por dependencia (`database`, `telemetryCollector`).
+  - Se evalúa en cada lectura del exportador (cada 15 s), no cuando alguien llama a `/health/ready`, así que no depende de que un monitor lo consulte.
+  - La API registra un log en cada cambio de estado, no uno cada 15 s.
+  - Si la serie deja de llegar, la API está caída, tiene la telemetría apagada o no hay collector. Con el collector caído tampoco llegan métricas, así que su caída se ve como "sin datos", no como `DEGRADED`.
 - **Dashboard "Catálogo de Productos UPC"**, versionado en `infra/grafana/dashboards/catalogo.json` y cargado por provisioning al arrancar Grafana:
+  - Salud: estado actual del readiness, de PostgreSQL y del collector (`UP`, `DEGRADED`, `DOWN` o `SIN DATOS`) y su historial.
   - API: peticiones por segundo, porcentaje de 5xx, rechazos 401 y 403, latencia p95 total y por ruta, y PostgreSQL (consultas por segundo, latencia p95 y pool de conexiones).
   - Front: Web Vitals p75 con los umbrales de Google (LCP < 2,5 s, INP < 200 ms, CLS < 0,1, FCP < 1,8 s, TTFB < 800 ms), páginas vistas, errores de la API vistos por el usuario, errores de JavaScript y latencia de la API desde el cliente.
-  - Runtime de los dos procesos: retraso y uso del event loop, y heap.
+  - Runtime de Node.js en dos filas, una por proceso: la API (`catalogo-api`) y el servidor de Next.js (`catalogo-web`). Cada una muestra el retraso y el uso del event loop y el heap. Cada proceso tiene su propio event loop, y mezclarlos en un panel escondía cuál se bloqueaba. El código del navegador no corre en ninguno de los dos.
   - Logs WARN y ERROR de la API (Loki) y trazas con 4xx, 5xx o más de 100 ms (Tempo). OpenTelemetry marca como error solo los 5xx de un servidor, así que los 4xx se filtran por código.
   - Se edita en el JSON: la interfaz no guarda los cambios (`allowUiUpdates: false`), para que el dashboard del repositorio sea la única versión.
+- **Alertas versionadas** en `infra/grafana/provisioning/alerts.yaml`, cargadas por provisioning igual que el dashboard. Grafana no deja editarlas en la interfaz.
+
+  | Alerta | Condición | Espera | Severidad |
+  |---|---|---|---|
+  | API caída o sin reportar | Readiness `DOWN`, o sin la métrica de salud por más de 1 minuto | 1 min | critical |
+  | API degradada | Readiness `DEGRADED` | 5 min | warning |
+  | Respuestas 5xx por encima del 5 % | Proporción de 5xx en los últimos 5 minutos | 5 min | critical |
+  | Latencia p95 por encima de 1 s | p95 de todas las rutas en los últimos 5 minutos | 10 min | warning |
+
+  No hay punto de contacto configurado: las alertas se ven en Grafana (_Alerting > Alert rules_), pero no se envían. Recibirlas por correo, Slack o webhook es agregar un contact point en el mismo archivo.
 
 **Para producción**
 `grafana/otel-lgtm` está pensado para desarrollo y demos: guarda todo en un solo volumen local, sin retención configurada ni alta disponibilidad. En producción la API no cambia; solo cambian los exportadores del collector:
@@ -331,7 +346,7 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
 | Un solo VPS pequeño | **OpenObserve** en un contenedor, que recibe OTLP y guarda las tres señales con poca memoria |
 | Sin infraestructura propia | Grafana Cloud, con el exportador del collector apuntando a su endpoint OTLP |
 
-En cualquier escenario se suma un chequeo **externo** a `/health/ready` con alertas (`DEGRADED` avisa, `DOWN` despierta a alguien) (si el servidor se cae, un monitor alojado en él no avisa) y alertas mínimas por API caída y por aumento de respuestas 5xx.
+En cualquier escenario se suma un chequeo **externo** a `/health/ready` con alertas (`DEGRADED` avisa, `DOWN` despierta a alguien) (si el servidor se cae, un monitor alojado en él no avisa), además de un contact point real para las alertas versionadas.
 
 **Alternativas descartadas**
 - Enviar directo del SDK al backend, sin collector: más simple, pero cada cambio de backend, de muestreo o de filtrado toca la configuración de cada servicio. El collector deja eso fuera de la API.
