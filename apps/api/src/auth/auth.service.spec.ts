@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import type { UsersService } from '../users/users.service.js';
 import { UserRole } from '../users/user-role.enum.js';
 import { AuthService, INVALID_CREDENTIALS } from './auth.service.js';
+import { LoginAttemptsService, MAX_FAILED_LOGINS, TooManyLoginAttemptsException } from './login-attempts.service.js';
 import type { RevokedTokensService } from './revoked-tokens.service.js';
 import type { SessionTokenVerifier } from './session-token.verifier.js';
 
@@ -23,13 +24,17 @@ async function createService() {
     }),
   };
   const revokedTokens = { revoke: vi.fn(async () => undefined) };
+  const loginAttempts = new LoginAttemptsService();
   return {
     service: new AuthService(
       users as unknown as UsersService,
       tokens as unknown as TokenService,
       sessionTokens as unknown as SessionTokenVerifier,
       revokedTokens as unknown as RevokedTokensService,
+      loginAttempts,
     ),
+    users,
+    loginAttempts,
     tokens,
     sessionTokens,
     revokedTokens,
@@ -57,6 +62,44 @@ describe('AuthService.login', () => {
     const { service, tokens } = await createService();
     await expect(service.login(username, password)).rejects.toThrow(new UnauthorizedException(INVALID_CREDENTIALS));
     expect(tokens.issue).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.login with too many failures (SEG-10)', () => {
+  async function failLogins(service: AuthService, username: string, times: number) {
+    for (let i = 0; i < times; i++) {
+      await expect(service.login(username, 'incorrecta')).rejects.toThrow(UnauthorizedException);
+    }
+  }
+
+  it('answers 429 once the account reaches the limit, even with the right password', async () => {
+    const { service, tokens, users } = await createService();
+    await failLogins(service, 'admin@prueba.local', MAX_FAILED_LOGINS);
+    users.findByUsername.mockClear();
+
+    await expect(service.login('admin@prueba.local', 'Admin123!')).rejects.toThrow(TooManyLoginAttemptsException);
+    expect(users.findByUsername).not.toHaveBeenCalled();
+    expect(tokens.issue).not.toHaveBeenCalled();
+  });
+
+  it('answers the same 429 for an unknown user, so it does not reveal which accounts exist', async () => {
+    const { service } = await createService();
+    await failLogins(service, 'admin@prueba.local', MAX_FAILED_LOGINS);
+    await failLogins(service, 'noexiste@prueba.local', MAX_FAILED_LOGINS);
+
+    const known = await service.login('admin@prueba.local', 'x').catch((error: unknown) => error as Error);
+    const unknown = await service.login('noexiste@prueba.local', 'x').catch((error: unknown) => error as Error);
+    expect(known).toBeInstanceOf(TooManyLoginAttemptsException);
+    expect(unknown).toBeInstanceOf(TooManyLoginAttemptsException);
+    expect(unknown.message).toBe(known.message);
+  });
+
+  it('resets the count after a successful login', async () => {
+    const { service } = await createService();
+    await failLogins(service, 'admin@prueba.local', MAX_FAILED_LOGINS - 1);
+    await service.login('admin@prueba.local', 'Admin123!');
+    await failLogins(service, 'admin@prueba.local', MAX_FAILED_LOGINS - 1);
+    await expect(service.login('admin@prueba.local', 'Admin123!')).resolves.toMatchObject({ token: 'signed.jwt.token' });
   });
 });
 

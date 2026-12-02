@@ -19,6 +19,13 @@ export interface Env {
   JWT_AUDIENCE: string;
   /** Único origen que puede llamar a la API desde el navegador (SEC-11). */
   CORS_ORIGIN: string;
+  /**
+   * Proxies de confianza delante de la API, como número exacto de saltos (SEG-10). Con `0`, la IP es
+   * la de la conexión y se ignora `X-Forwarded-For`. Detrás de un proxy, sin esto, todos los clientes
+   * comparten la IP del proxy y el límite de login de uno bloquea a todos; con un número mayor que el
+   * real, un cliente falsifica `X-Forwarded-For` y se salta el límite.
+   */
+  TRUST_PROXY: number;
   /** `production` marca la cookie de sesión como `Secure` (solo HTTPS). */
   NODE_ENV: 'development' | 'production' | 'test';
   /**
@@ -98,6 +105,12 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     problems.push('CORS_ORIGIN debe ser un origen como http://localhost:3001 (sin ruta)');
   }
 
+  const trustProxyRaw = required(raw, 'TRUST_PROXY', problems);
+  const trustProxy = Number(trustProxyRaw);
+  if (trustProxyRaw !== undefined && !(/^\d+$/.test(trustProxyRaw) && trustProxy <= 10)) {
+    problems.push('TRUST_PROXY debe ser el número de proxies delante de la API, entre 0 y 10 (0 sin proxy)');
+  }
+
   const nodeEnv = required(raw, 'NODE_ENV', problems);
   if (nodeEnv !== undefined && !['development', 'production', 'test'].includes(nodeEnv)) {
     problems.push('NODE_ENV debe ser development, production o test');
@@ -115,6 +128,7 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     JWT_ISSUER: jwtIssuer!,
     JWT_AUDIENCE: jwtAudience!,
     CORS_ORIGIN: corsOrigin!,
+    TRUST_PROXY: trustProxy,
     NODE_ENV: nodeEnv as Env['NODE_ENV'],
     SEED_ADMIN_PASSWORD: seedAdminPassword!,
     SEED_MANAGER_PASSWORD: seedManagerPassword!,

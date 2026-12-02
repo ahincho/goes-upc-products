@@ -42,7 +42,9 @@ Los archivos `.env` **no se versionan**: el repositorio solo incluye `.env.examp
 
 Los crea `pnpm load`, con la contraseña guardada como hash bcrypt. Las contraseñas salen de `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD` del `.env`, que en `.env.example` traen estos valores. Con `NODE_ENV=production` la API no arranca con ellas, porque serían credenciales por defecto conocidas ([SEG-09](docs/SEGURIDAD.md)).
 
-Si ya tenías un `.env`, agrega esas dos variables desde `.env.example`: son obligatorias y sin ellas la API no arranca.
+Si ya tenías un `.env`, agrega esas dos variables y `TRUST_PROXY` desde `.env.example`: son obligatorias y sin ellas la API no arranca.
+
+El login tiene dos límites, los dos con 429: 10 intentos por minuto por IP, y 5 intentos fallidos en 15 minutos por cuenta. El segundo bloquea la cuenta 15 minutos, aunque después llegue la contraseña correcta ([SEG-10](docs/SEGURIDAD.md)).
 
 ## Ejemplo de login
 

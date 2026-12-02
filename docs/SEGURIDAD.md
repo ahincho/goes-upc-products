@@ -7,17 +7,18 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 - **Actualización:** 2026-12-02, sobre `main` en `868a86d`: SEG-13 resuelto en el [PR #24](https://github.com/ahincho/goes-upc-products/pull/24).
 - **Actualización:** 2026-12-02: SEG-09 resuelto en el [PR #30](https://github.com/ahincho/goes-upc-products/pull/30), con las contraseñas semilla tomadas de la configuración.
 - **Actualización:** 2026-12-02: SEG-19 resuelto en la configuración del repositorio. El ruleset de `main` bloquea el force-push y el borrado.
+- **Actualización:** 2026-12-02: SEG-10 resuelto en el [PR #36](https://github.com/ahincho/goes-upc-products/pull/36), con un límite de intentos fallidos por cuenta y `TRUST_PROXY`.
 
 ## Resumen
 
 | Estado | Cantidad | Hallazgos |
 |---|---|---|
-| Resuelto | 11 | SEG-01 a SEG-09, SEG-13, SEG-19 |
-| Abierto | 3 | SEG-10, SEG-12, SEG-17 |
+| Resuelto | 12 | SEG-01 a SEG-10, SEG-13, SEG-19 |
+| Abierto | 2 | SEG-12, SEG-17 |
 | Parcial | 1 | SEG-11 |
 | Aceptado | 4 | SEG-14, SEG-15, SEG-16, SEG-18 |
 
-**Para resolver primero:** SEG-10 (límite de intentos de login) y SEG-11 (eventos de seguridad, parcial).
+**Para resolver primero:** SEG-11 (eventos de seguridad, parcial) y SEG-12 (listado sin paginación).
 
 ## Hallazgos
 
@@ -32,7 +33,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 | SEG-07 | A10 | Una cookie de sesión mal codificada hacía responder 500 | Baja | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12): 401. e2e y prueba unitaria |
 | SEG-08 | — | Comentarios describían un `GET /auth/login` con la contraseña en la URL, que no existe | Info | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12) |
 | SEG-09 | A07 | Usuarios semilla con la contraseña pública del enunciado en cualquier entorno | Alta si se despliega | Resuelto | [PR #30](https://github.com/ahincho/goes-upc-products/pull/30): contraseñas desde `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD`; con `NODE_ENV=production` la API no arranca con las públicas. Prueba unitaria de `validateEnv` y prueba de humo de la imagen |
-| SEG-10 | A07 | Límite de intentos de login solo por IP, sin `trust proxy` ni bloqueo por cuenta | Media | Abierto | `auth/auth.module.ts`: `ThrottlerModule`, 10 por minuto por IP, solo en el login |
+| SEG-10 | A07 | Límite de intentos de login solo por IP, sin `trust proxy` ni bloqueo por cuenta | Media | Resuelto | [PR #36](https://github.com/ahincho/goes-upc-products/pull/36): `LoginAttemptsService`, 5 fallos en 15 minutos por cuenta, además de 10 intentos por minuto por IP. `TRUST_PROXY` obligatoria. Pruebas unitarias y e2e |
 | SEG-11 | A09 | Sin eventos de seguridad: quién inició o cerró sesión, desde qué IP, quién borró un producto | Media | Parcial | Desde el [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) hay logs HTTP con `requestId` y redacción de cookies y credenciales; el 401 del login se registra sin usuario ni IP |
 | SEG-12 | A06 | `GET /products` devuelve todo el catálogo, sin paginación ni límite | Media | Abierto | `catalog/catalog.service.ts`, `listProducts()`. Relacionado con API-07 |
 | SEG-13 | A01 · A02 | Grafana aceptaba acceso anónimo **con rol Admin** y estaba publicado en `0.0.0.0:3300`; el collector, en `0.0.0.0:4318` | Alta | Resuelto | [PR #24](https://github.com/ahincho/goes-upc-products/pull/24): puertos en `127.0.0.1` y rol anónimo `Viewer`. El paso `check-compose-exposure` del CI falla si vuelve |
@@ -49,29 +50,9 @@ Cada hallazgo abierto trae una o dos formas de resolverlo. La **recomendada** va
 
 | Prioridad | Hallazgo | Recomendada | Esfuerzo |
 |---|---|---|---|
-| 1 | SEG-10 Límite de login | Segundo límite por cuenta y `trust proxy` configurable | API, horas |
-| 2 | SEG-11 Eventos de seguridad | Log estructurado `security.*` | API, horas |
-| 3 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
-| 4 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
-
-### SEG-10 · Límite de intentos de login
-
-El límite es de 10 intentos por minuto por IP, solo en el login, guardado en la memoria de cada instancia. Tiene tres problemas:
-
-- Detrás de un proxy sin `trust proxy`, todos los clientes comparten la IP del proxy: un atacante agota el límite y bloquea el login de todos.
-- Con `trust proxy` mal configurado, `X-Forwarded-For` permite saltarse el límite.
-- Un atacante con muchas IP puede probar contraseñas de una cuenta sin tope.
-
-Hoy la API se publica sin proxy, así que el primer punto todavía no aplica.
-
-- **Opción A (recomendada):**
-  - Agregar en `ThrottlerModule` un segundo límite, por cuenta, cuyo `getTracker` use el `username` normalizado del cuerpo. Por ejemplo, 5 intentos cada 15 minutos: un usuario legítimo entra al primer o segundo intento.
-  - Agregar una variable `TRUST_PROXY` con el número exacto de saltos, en `0` por defecto, que se aplica con `app.set('trust proxy', n)`.
-  - El bloqueo por cuenta es temporal, para que nadie pueda dejar fuera a un usuario de forma permanente.
-- **Opción B:**
-  - Guardar los intentos fallidos en la base (`failed_attempts` y `locked_until` en `users`), con un retardo que crece en cada fallo.
-  - Sobrevive a un reinicio y vale con varias réplicas, que el límite en memoria no cubre.
-  - Exige una migración y más lógica.
+| 1 | SEG-11 Eventos de seguridad | Log estructurado `security.*` | API, horas |
+| 2 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
+| 3 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
 
 ### SEG-11 · Eventos de seguridad
 
@@ -160,6 +141,23 @@ El ruleset `main-required-checks` exigía los 6 checks, pero no impedía un forc
   - la regla `pull_request` (opción B): hoy todo entra por PR y los checks requeridos ya frenan un push directo sin CI;
   - exigir la rama al día (`strict`): obligaría a actualizar cada PR cada vez que entra otro.
 - **Qué impide que vuelva:** nada en el repositorio; es configuración de GitHub. Si el ruleset cambia, se revisa con el mismo `GET`.
+
+### SEG-10 · Límite de intentos de login
+
+El login solo tenía un límite de 10 intentos por minuto por IP. Un atacante con muchas IP podía probar contraseñas de una cuenta sin tope, y detrás de un proxy, sin `trust proxy`, todos los clientes compartirían la IP del proxy.
+
+- **Cómo se resolvió** ([PR #36](https://github.com/ahincho/goes-upc-products/pull/36), opción A, con un ajuste):
+  - `LoginAttemptsService` cuenta los intentos **fallidos** por cuenta: con 5 fallos en 15 minutos, la cuenta responde 429 hasta que termina la ventana, aunque llegue la contraseña correcta. Un login correcto reinicia la cuenta.
+  - El ajuste: el documento proponía un segundo límite de `ThrottlerModule`, pero ese cuenta todos los intentos, no solo los fallidos, y bloquearía a un usuario legítimo que entra seguido.
+  - El bloqueo se aplica a cualquier nombre de usuario, exista o no, con el mismo mensaje: el 429 no revela qué cuentas existen. Mayúsculas y espacios no cuentan como otra cuenta.
+  - `TRUST_PROXY`, obligatoria y validada entre 0 y 10, fija cuántos proxies se creen al leer la IP. Con `0`, que es lo que trae `.env.example`, se ignora `X-Forwarded-For`.
+- **Costo aceptado:**
+  - quien conoce un usuario puede bloquearlo 15 minutos fallando a propósito. Por eso el bloqueo es temporal;
+  - los contadores viven en memoria, como el límite por IP: con varias réplicas, cada una cuenta lo suyo (la opción B, en la base, lo cubriría).
+- **Qué impide que vuelva:**
+  - pruebas unitarias de `LoginAttemptsService` (ventana, reinicio, mayúsculas, cuentas separadas) y de `AuthService` (429 con la contraseña correcta y sin consultar la base, el mismo 429 para un usuario inexistente);
+  - una prueba e2e que bloquea al manager tras 5 fallos;
+  - pruebas de `validateEnv` para `TRUST_PROXY`.
 
 ## Controles verificados
 

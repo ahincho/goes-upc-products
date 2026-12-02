@@ -8,11 +8,15 @@ import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { CookieJwtAuth } from './cookie-jwt.provider.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 import { RevokedToken } from './revoked-token.entity.js';
 import { RevokedTokensService } from './revoked-tokens.service.js';
 import { SessionTokenVerifier } from './session-token.verifier.js';
 
-/** Intentos de login permitidos por IP en una ventana de un minuto. */
+/**
+ * Intentos de login permitidos por IP en una ventana de un minuto. El límite por cuenta, que cuenta
+ * solo los fallos, está en `LoginAttemptsService` (SEG-10).
+ */
 export const LOGIN_ATTEMPTS_PER_MINUTE = 10;
 
 @Module({
@@ -41,6 +45,6 @@ export const LOGIN_ATTEMPTS_PER_MINUTE = 10;
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, CookieJwtAuth, SessionTokenVerifier, RevokedTokensService],
+  providers: [AuthService, CookieJwtAuth, SessionTokenVerifier, RevokedTokensService, LoginAttemptsService],
 })
 export class AuthModule {}
