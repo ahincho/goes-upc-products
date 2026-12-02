@@ -8,6 +8,7 @@ const valid = {
   JWT_ISSUER: 'catalogo-upc-api',
   JWT_AUDIENCE: 'catalogo-upc-web',
   CORS_ORIGIN: 'http://localhost:3001',
+  TRUST_PROXY: '0',
   NODE_ENV: 'development',
   SEED_ADMIN_PASSWORD: 'Admin123!',
   SEED_MANAGER_PASSWORD: 'Manager123!',
@@ -38,6 +39,7 @@ describe('validateEnv', () => {
         'JWT_ISSUER es obligatoria',
         'JWT_AUDIENCE es obligatoria',
         'CORS_ORIGIN es obligatoria',
+        'TRUST_PROXY es obligatoria',
         'NODE_ENV es obligatoria',
         'SEED_ADMIN_PASSWORD es obligatoria',
         'SEED_MANAGER_PASSWORD es obligatoria',
@@ -70,6 +72,20 @@ describe('validateEnv', () => {
 
   it.each(['0', '70000', '30.5', 'abc'])('rejects port %s', (port) => {
     expect(() => validateEnv({ ...valid, API_PORT: port })).toThrow(/API_PORT/);
+  });
+
+  describe('trusted proxies (SEG-10)', () => {
+    it.each([
+      ['0', 0],
+      ['1', 1],
+      ['10', 10],
+    ])('accepts %s hops', (raw, hops) => {
+      expect(validateEnv({ ...valid, TRUST_PROXY: raw })).toMatchObject({ TRUST_PROXY: hops });
+    });
+
+    it.each(['-1', '1.5', '11', 'true', 'loopback'])('rejects %s', (raw) => {
+      expect(() => validateEnv({ ...valid, TRUST_PROXY: raw })).toThrow(/TRUST_PROXY debe ser el número de proxies/);
+    });
   });
 
   describe('seed passwords (SEG-09)', () => {

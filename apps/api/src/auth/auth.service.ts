@@ -3,6 +3,7 @@ import { JwtError, TokenService, type JwtClaims } from '@nestjs/authentication';
 import bcrypt from 'bcryptjs';
 import type { AuthUser } from '../common/app-request.js';
 import { UsersService } from '../users/users.service.js';
+import { LoginAttemptsService, TooManyLoginAttemptsException } from './login-attempts.service.js';
 import { RevokedTokensService } from './revoked-tokens.service.js';
 import { SessionTokenVerifier } from './session-token.verifier.js';
 import './auth-types.js';
@@ -26,6 +27,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly sessionTokens: SessionTokenVerifier,
     private readonly revokedTokens: RevokedTokensService,
+    private readonly loginAttempts: LoginAttemptsService,
   ) {}
 
   /**
@@ -51,11 +53,21 @@ export class AuthService {
    * Compara la contraseña con su hash bcrypt (HU-01 CA6) y emite el JWT con `TokenService`.
    * Un solo mensaje para usuario inexistente y contraseña incorrecta, y el mismo tiempo de respuesta
    * en los dos casos: no se puede averiguar qué usuarios existen (SEC-10).
+   *
+   * Una cuenta con demasiados fallos recientes responde 429 antes de mirar la contraseña, aunque sea
+   * la correcta: si no, el atacante seguiría probando (SEG-10).
    */
   async login(username: string, password: string): Promise<LoginResult> {
+    const retryAfterMs = this.loginAttempts.retryAfterMs(username);
+    if (retryAfterMs > 0) throw new TooManyLoginAttemptsException(retryAfterMs);
+
     const user = await this.users.findByUsername(username);
     const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
-    if (!user || !valid) throw new UnauthorizedException(INVALID_CREDENTIALS);
+    if (!user || !valid) {
+      this.loginAttempts.recordFailure(username);
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
+    this.loginAttempts.recordSuccess(username);
 
     const { accessToken, expiresIn } = await this.tokens.issue(String(user.id), {
       method: 'password',
