@@ -1,4 +1,5 @@
 import { metrics } from '@opentelemetry/api';
+import { exportBrowserSpans } from '@/lib/browser-spans';
 import { MAX_BODY_BYTES, MAX_EVENTS, parseEvent } from '@/lib/telemetry-events';
 
 /**
@@ -39,9 +40,12 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (!Array.isArray(events) || events.length > MAX_EVENTS) return new Response(null, { status: 204 });
 
-  for (const raw of events) {
-    const event = parseEvent(raw);
-    switch (event?.type) {
+  const parsed = events.map((raw) => parseEvent(raw)).filter((e) => e !== undefined);
+  // Las llamadas con traza también se exportan como span, para unir el navegador con la API.
+  exportBrowserSpans(parsed);
+
+  for (const event of parsed) {
+    switch (event.type) {
       case 'web-vital': {
         const attributes = { 'web_vital.name': event.name, 'web_vital.rating': event.rating, 'page.route': event.page };
         if (event.name === 'CLS') webVitalCls.record(event.value, attributes);

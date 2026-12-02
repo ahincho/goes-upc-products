@@ -23,7 +23,8 @@ export function configureApp(app: INestApplication): void {
   app.enableCors({
     origin: config.get('CORS_ORIGIN', { infer: true }),
     credentials: true,
-    allowedHeaders: ['Content-Type', 'X-Request-Id'],
+    // traceparent: el front envía la traza W3C de cada llamada para que la API la continúe (ADR-07).
+    allowedHeaders: ['Content-Type', 'X-Request-Id', 'traceparent'],
     exposedHeaders: ['X-Request-Id'],
   });
   app.useGlobalPipes(createValidationPipe());

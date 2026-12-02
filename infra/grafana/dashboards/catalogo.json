@@ -220,7 +220,7 @@
       "type": "stat",
       "id": 36,
       "title": "Collector",
-      "description": "Conexión al collector de OpenTelemetry, no crítica. Si el collector está caído tampoco llegan las métricas, así que su caída se ve sobre todo como SIN DATOS. SIN DATOS: la API no envía métricas desde hace más de 1 minuto. Está caída, con la telemetría apagada, o el collector no recibe.",
+      "description": "Si el collector de OpenTelemetry está en pie, según sus propias métricas, que envía directo a Grafana. Si se cae, dejan de llegar las métricas de la API y del front, y los demás paneles quedan SIN DATOS.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -238,7 +238,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "last_over_time(health_status{job=\"catalogo-api\",health_check=\"telemetryCollector\"}[1m])",
+          "expr": "(count(last_over_time(otelcol_process_uptime_seconds_total{job=\"otel-collector\"}[1m])) * 0 + 2) or on() vector(0)",
           "instant": true
         }
       ],

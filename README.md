@@ -134,9 +134,9 @@ Volver a ejecutar la carga no duplica nada ni pisa las ediciones hechas desde el
 ## Pruebas
 
 ```bash
-pnpm test        # 64 pruebas unitarias: CSV, fechas, login, cookie, permisos, producto, errores, configuración
+pnpm test        # pruebas unitarias de la API (CSV, fechas, login, cookie, permisos, salud...) y del front (telemetría)
 pnpm test:cov    # las mismas, con el reporte de cobertura
-pnpm test:e2e    # 14 pruebas de punta a punta contra la API real (requiere pnpm db:up)
+pnpm test:e2e    # pruebas de punta a punta contra la API real (requiere pnpm db:up)
 ```
 
 HU-E1 queda cubierta sin base de datos: las unitarias prueban los campos obligatorios y el formato del UPC (`product-input.dto.spec.ts`, con el mismo `ValidationPipe` de la API), el 409 del UPC repetido (`all-exceptions.filter.spec.ts`), el login (`auth.service.spec.ts`) y los permisos por rol (`catalog.policies.spec.ts`).
@@ -190,26 +190,59 @@ Ocupa el puerto 3000: no se corre a la vez que `pnpm dev`. Para el front, `pnpm 
 La API escribe logs JSON con pino y exporta trazas, métricas y logs por OpenTelemetry a un collector, que los reenvía a Grafana con Tempo, Loki y Prometheus ([ADR-07](docs/ADR.md#adr-07--logging) y [ADR-08](docs/ADR.md#adr-08--monitoreo)). Viene apagada (`OTEL_SDK_DISABLED=true`) y no hace falta para evaluar el proyecto. Para verla:
 
 ```bash
-docker compose --profile observability up -d   # collector (4318) y Grafana (3300)
+docker compose --profile observability up -d   # collector (4318), Grafana (3300) y Mailpit (8025)
 # en el .env y en apps/web/.env: OTEL_SDK_DISABLED=false
 pnpm dev
 ```
 
 Grafana y el collector se publican solo en `127.0.0.1`. Sin sesión, Grafana muestra los dashboards en modo lectura. Para _Explore_ o para editar, entra como `admin` con la contraseña de `GRAFANA_ADMIN_PASSWORD` del `.env`. Si esa variable falta, Grafana no arranca y su log dice por qué.
 
-- **Persistencia:** las métricas, los logs, las trazas y la base de Grafana viven en el volumen `lgtm-data`, así que sobreviven a recrear el contenedor. `docker compose --profile observability down -v` los borra.
+- **Persistencia:** las métricas, los logs, las trazas y la base de Grafana viven en el volumen `lgtm-data`, así que sobreviven a recrear el contenedor.
+  - Las métricas y las trazas se guardan 7 días; los logs, hasta borrar el volumen.
+  - `docker compose --profile observability down -v` borra el volumen.
 - **Cambiar la contraseña:** solo se aplica al crear el volumen. Para cambiarla después, borra el volumen o ejecuta `docker exec -e GF_PATHS_DATA=/data/grafana/data prueba-upc-lgtm /otel-lgtm/grafana/bin/grafana cli --homepath /otel-lgtm/grafana admin reset-admin-password <nueva>`. Sin `GF_PATHS_DATA`, el comando dice que cambió la contraseña, pero la cambia en otra base.
 - **Estado del collector:** `curl http://127.0.0.1:13133/` responde 200 si está listo.
 
-El dashboard **Catálogo de Productos UPC** (`http://localhost:3300/d/catalogo-upc`) reúne lo principal de la API y del front: el estado de salud (`UP`, `DEGRADED`, `DOWN`), la tasa, los errores y la latencia por ruta, PostgreSQL, los Web Vitals, los errores vistos por el usuario, el runtime de Node.js por separado para la API y para el servidor de Next.js, los eventos de seguridad (logins, cierres de sesión, 403 y escrituras del catálogo, [SEG-11](docs/SEGURIDAD.md)), los logs y las trazas. Las alertas de API caída, degradada, con muchos 5xx o lenta se cargan también al arrancar (`infra/grafana/provisioning/alerts.yaml`) y se ven en _Alerting > Alert rules_. Todavía no se envían a ningún canal. El front mide en el navegador y envía sus métricas a su propio servidor (`/api/telemetry`), nunca directo al collector: así usa el HTTPS del sitio y el collector no queda expuesto.
+El dashboard **Catálogo de Productos UPC** (`http://localhost:3300/d/catalogo-upc`) reúne lo principal de la API y del front: el estado de salud (`UP`, `DEGRADED`, `DOWN`), la tasa, los errores y la latencia por ruta, PostgreSQL, los Web Vitals, los errores vistos por el usuario, el runtime de Node.js por separado para la API y para el servidor de Next.js, los eventos de seguridad (logins, cierres de sesión, 403 y escrituras del catálogo, [SEG-11](docs/SEGURIDAD.md)), los logs y las trazas. Las alertas y su envío por correo se describen en [Alertas por correo](#alertas-por-correo). El front mide en el navegador y envía sus métricas a su propio servidor (`/api/telemetry`), nunca directo al collector: así usa el HTTPS del sitio y el collector no queda expuesto.
 
 Para explorar en Grafana, _Explore_:
 
-- **Tempo:** la traza de cada petición, como `GET /products/:id`, con sus consultas a PostgreSQL.
+- **Tempo:** la traza de cada petición, desde el navegador (`catalogo-web-browser`) hasta la API (`catalogo-api`) y sus consultas a PostgreSQL. Por ejemplo, `GET /products/:id`.
 - **Loki:** los logs con `service_name="catalogo-api"`; cada línea trae su `trace_id`.
 - **Prometheus:** `http_server_request_duration_seconds` por `http_route` y código de respuesta.
 
-Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*` y `GRAFANA_ADMIN_PASSWORD` de su `.env.example`: `OTEL_SDK_DISABLED` es obligatoria y sin ella la API o el front no arrancan.
+### Alertas por correo
+
+Las alertas y su envío por correo están versionados en `infra/grafana/provisioning/alerts.yaml`, y Grafana los carga cada vez que arranca. Se ven en _Alerting > Alert rules_.
+
+| Alerta | Cuándo se dispara | Severidad |
+|---|---|---|
+| Collector de telemetría caído | El collector deja de enviar sus propias métricas durante 1 minuto | warning |
+| API caída o sin reportar | Readiness `DOWN`, o la API no envía métricas con el collector en pie, durante 1 minuto | critical |
+| API degradada | Readiness `DEGRADED` durante 5 minutos | warning |
+| Respuestas 5xx por encima del 5 % | Durante 5 minutos | critical |
+| Latencia p95 por encima de 1 s | Durante 10 minutos | warning |
+| LCP p75 por encima de 2,5 s | En los últimos 30 minutos, durante 15 minutos | warning |
+| INP p75 por encima de 200 ms | En los últimos 30 minutos, durante 15 minutos | warning |
+| Errores de JavaScript en el navegador | Más de 5 en 10 minutos, durante 5 minutos | warning |
+
+Cada alerta envía un correo cuando se dispara y otro cuando se resuelve. Si sigue activa, lo repite cada 4 horas. Si el collector se cae, la API no puede enviar nada: se dispara solo la alerta del collector y no una falsa de API caída.
+
+El correo se configura con estas variables del `.env`. Todas, menos las de usuario y contraseña, son obligatorias: si falta alguna, Grafana no arranca y su log dice cuál.
+
+| Variable | Qué es | Valor de ejemplo |
+|---|---|---|
+| `ALERT_EMAIL_TO` | Destinatarios, separados por punto y coma | `equipo@example.com;soporte@example.com` |
+| `SMTP_HOST` | Servidor SMTP como `host:puerto` | `mailpit:1025` en local |
+| `SMTP_USER` | Usuario del SMTP; vacío si no pide autenticación | vacío con Mailpit |
+| `SMTP_PASSWORD` | Contraseña del SMTP; vacía si no pide autenticación | vacía con Mailpit |
+| `SMTP_FROM` | Remitente | `alertas-catalogo@example.com` |
+
+- **En local, con los valores del `.env.example`:** los correos van a **Mailpit**, un servidor de correo de prueba que levanta el mismo perfil. No sale nada de la máquina, y los correos se leen en `http://localhost:8025`.
+- **Con un servidor real:** cambia `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` y `SMTP_FROM` por los de tu proveedor. Por ejemplo, `smtp.gmail.com:587` con una contraseña de aplicación. Pon tus direcciones en `ALERT_EMAIL_TO` y recrea Grafana con `docker compose --profile observability up -d --force-recreate --no-deps lgtm`. Mailpit deja de hacer falta.
+- **Las credenciales del SMTP** son secretos: van solo en el `.env`, que no se versiona.
+
+Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*`, `GRAFANA_ADMIN_PASSWORD`, `ALERT_EMAIL_TO` y `SMTP_*` de su `.env.example`. `OTEL_SDK_DISABLED` es obligatoria: sin ella, la API o el front no arrancan.
 
 ## Scripts
 
@@ -221,7 +254,7 @@ Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*` y `G
 | `pnpm load [ruta.csv]` | Carga inicial del CSV (por defecto `data/productos.csv`) |
 | `pnpm dev` | API y front en modo desarrollo |
 | `pnpm build` | Build de las dos apps |
-| `pnpm test` / `pnpm test:e2e` | Pruebas unitarias / de punta a punta de la API |
+| `pnpm test` / `pnpm test:e2e` | Pruebas unitarias de la API y del front / de punta a punta de la API |
 | `pnpm test:cov` | Pruebas unitarias con el reporte de cobertura (en `apps/api/coverage/`, ignorado por git) |
 | `pnpm lint` | Lint de las dos apps |
 

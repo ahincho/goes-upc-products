@@ -1,6 +1,7 @@
 import { API_URL } from './config';
 import { broadcastSession, logoutReasonFor } from './session';
 import { report } from './telemetry-client';
+import type { BrowserTrace } from './telemetry-events';
 
 export interface FieldError {
   field: string;
@@ -22,6 +23,15 @@ export class ApiError extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
+function randomHex(bytes: number): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** IDs W3C aleatorios (16 y 8 bytes) para el `traceparent` de una llamada. */
+function newBrowserTrace(): BrowserTrace {
+  return { traceId: randomHex(16), spanId: randomHex(8), startEpochMs: Date.now() };
+}
+
 interface RequestOptions {
   method?: Method;
   body?: Record<string, unknown>;
@@ -40,15 +50,28 @@ interface RequestOptions {
 export async function apiFetch<T>(path: string, { method = 'GET', body, redirectOn401 = true }: RequestOptions = {}): Promise<T> {
   let response: Response;
   const startedAt = performance.now();
+  // Traza W3C de esta llamada: la API la continúa, y el span del navegador se exporta con los
+  // mismos IDs desde /api/telemetry (ADR-07). Así Tempo une navegador, API y SQL en una traza.
+  const trace = newBrowserTrace();
   // Latencia y estado de cada llamada vistos desde el navegador (ADR-07). Solo la ruta: la query
   // del login trae la contraseña.
   const measure = (status: number) =>
-    report({ type: 'api-call', method, route: path.split('?', 1)[0], status, durationMs: performance.now() - startedAt });
+    report({
+      type: 'api-call',
+      method,
+      route: path.split('?', 1)[0],
+      status,
+      durationMs: performance.now() - startedAt,
+      trace,
+    });
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
       credentials: 'include',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      headers: {
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        traceparent: `00-${trace.traceId}-${trace.spanId}-01`,
+      },
       body: body ? JSON.stringify(body) : undefined,
       cache: 'no-store',
     });

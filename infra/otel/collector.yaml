@@ -46,3 +46,19 @@ service:
       receivers: [otlp]
       processors: [memory_limiter, batch]
       exporters: [debug, otlp_grpc/lgtm]
+  # Métricas propias del collector, enviadas directo a Grafana LGTM y no por sus pipelines: si el
+  # collector se cae, dejan de llegar y Grafana lo distingue de una API caída (alerts.yaml).
+  telemetry:
+    resource:
+      attributes:
+        - name: service.name
+          value: otel-collector
+    metrics:
+      level: basic
+      readers:
+        - periodic:
+            interval: 15000
+            exporter:
+              otlp:
+                protocol: http/protobuf
+                endpoint: http://lgtm:4318/v1/metrics

@@ -138,12 +138,9 @@ services:
     container_name: prueba-upc-lgtm
     profiles: ["observability"]
     restart: unless-stopped
-    # La contraseña del admin es obligatoria: sin ella Grafana no arranca. Se valida aquí y no con
-    # ${VAR:?} porque eso rompería cualquier comando del compose, también el de la base sola.
-    entrypoint:
-      - sh
-      - -c
-      - '[ -n "$$GF_SECURITY_ADMIN_PASSWORD" ] || { echo "Falta GRAFANA_ADMIN_PASSWORD en el .env (pnpm env:init lo crea desde .env.example)" >&2; exit 1; }; exec /otel-lgtm/run-all.sh'
+    # Valida las variables obligatorias (contraseña del admin y correo de las alertas) y arranca la
+    # imagen; sin ellas Grafana no arranca y su log dice cuáles faltan (infra/grafana/entrypoint.sh).
+    entrypoint: ["sh", "/otel-lgtm/catalogo-entrypoint.sh"]
     environment:
       GF_SECURITY_ADMIN_USER: admin
       # Solo se aplica cuando Grafana crea el usuario, en el primer arranque con el volumen vacío.
@@ -152,6 +149,22 @@ services:
       # pero no administrar Grafana ni sus fuentes de datos.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # Correo de las alertas (alerts.yaml). En local, SMTP_HOST=mailpit:1025 y los correos se ven
+      # en http://localhost:8025; con un servidor real, su host, usuario y contraseña.
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO}
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: ${SMTP_HOST}
+      GF_SMTP_USER: ${SMTP_USER}
+      GF_SMTP_PASSWORD: ${SMTP_PASSWORD}
+      GF_SMTP_FROM_ADDRESS: ${SMTP_FROM}
+      GF_SMTP_FROM_NAME: Catálogo de Productos UPC
+      # Los enlaces de los correos apuntan a Grafana, no a localhost:3000 dentro del contenedor.
+      GF_SERVER_ROOT_URL: http://localhost:3300
+      # Retención de 7 días para métricas y trazas: argumentos que los scripts de la imagen pasan a
+      # Prometheus (15 días por defecto) y a Tempo (14 días por defecto). Loki no tiene flag para el
+      # período de retención, solo su archivo de configuración: sus logs se guardan sin límite (ADR-08).
+      PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=7d
+      TEMPO_EXTRA_ARGS: -backend-worker.compaction.block-retention=168h
     ports:
       # Grafana, solo en la interfaz local. El 3000 y el 3001 son de la API y del front.
       - "127.0.0.1:3300:3000"
@@ -161,8 +174,25 @@ services:
       # Dashboard "Catálogo de Productos UPC", cargado al arrancar (infra/grafana).
       - ./infra/grafana/provisioning/catalogo.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/catalogo.yaml:ro
       - ./infra/grafana/dashboards:/otel-lgtm/catalogo-dashboards:ro
-      # Alertas de la API, también cargadas al arrancar (infra/grafana/provisioning/alerts.yaml).
+      # Alertas y su envío por correo, también cargados al arrancar (infra/grafana/provisioning/alerts.yaml).
       - ./infra/grafana/provisioning/alerts.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/catalogo-alerts.yaml:ro
+      - ./infra/grafana/entrypoint.sh:/otel-lgtm/catalogo-entrypoint.sh:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Servidor de correo local para las alertas: recibe todo lo que envía Grafana y lo muestra en
+  # http://localhost:8025, sin mandar nada fuera. Con un SMTP real en el .env no hace falta.
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    container_name: prueba-upc-mailpit
+    profiles: ["observability"]
+    restart: unless-stopped
+    ports:
+      # Interfaz web. El SMTP (1025) solo se usa dentro de la red del compose.
+      - "127.0.0.1:8025:8025"
     logging:
       driver: json-file
       options:

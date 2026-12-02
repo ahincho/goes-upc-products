@@ -266,10 +266,16 @@ Se necesita poder diagnosticar errores y auditar operaciones. El PDF describe "u
 - **Qué se mide en el navegador:** Web Vitals (TTFB, FCP, LCP, INP y CLS, con `useReportWebVitals` de Next.js), páginas vistas, latencia y estado de cada llamada a la API vista desde el cliente (incluye la red, que la métrica del servidor no ve; estado 0 = sin conexión) y errores de JavaScript no capturados.
 - **`/api/telemetry` es público** (el login también mide), así que valida todo contra listas cerradas: páginas y rutas conocidas (`/products/42` → `/products/[id]`), métricas y calificaciones de Web Vitals, métodos y rangos numéricos. Un valor libre en una etiqueta crearía una serie nueva en Prometheus por cada valor distinto. Cuerpo máximo de 16 KB y 50 eventos; responde siempre 204.
 - El servidor de Next.js no traza `/api/telemetry` (un sampler lo descarta) y exporta las métricas de su runtime de Node.
+- **Una traza desde el clic hasta el SQL, sin SDK en el navegador.**
+  - **En el navegador:** el cliente HTTP genera para cada llamada un trace id y un span id aleatorios y los envía en el header W3C `traceparent`. La API lo acepta en el CORS y su span `SERVER` queda como hijo de ese span.
+  - **El evento de la llamada:** lleva esos IDs, el inicio y la duración. El servidor de Next.js arma con ellos un span `CLIENT` y lo exporta al collector con el servicio `catalogo-web-browser` (`src/lib/browser-spans.ts`).
+  - **En Tempo:** se ve `catalogo-web-browser GET /products` → `catalogo-api GET /products` → `pg.query`. La diferencia entre las dos duraciones es la red, el preflight de CORS y el navegador.
+  - **Validación:** los IDs deben ser hex W3C, no nulos, y el inicio debe quedar a menos de un día del reloj del servidor. Si la traza es inválida, la métrica de la llamada se registra igual, sin span.
 - Mismas variables que la API, en `apps/web/.env`, con `OTEL_SERVICE_NAME=catalogo-web`.
+- **Pruebas del front:** Vitest cubre la validación de `/api/telemetry` (páginas, rutas, eventos, trazas) y el armado del span del navegador. `pnpm test` corre las de la API y las del front.
 
 **Alternativas descartadas**
-- SDK web de OpenTelemetry o Grafana Faro en el navegador, exportando directo al collector: trazas del navegador y propagación de `traceparent` hasta la API, pero con el collector expuesto, CORS y el problema de TLS de arriba. La propagación además obliga a aceptar `traceparent` en el CORS de la API. Queda como evolución si hace falta seguir una petición desde el clic.
+- SDK web de OpenTelemetry o Grafana Faro en el navegador, exportando directo al collector: daría además spans del render y de la carga de recursos, pero con el collector expuesto, CORS y el problema de TLS de arriba. Para seguir una llamada desde el navegador alcanza con `traceparent` y el span que arma el servidor de Next.js.
 - `@opentelemetry/auto-instrumentations-node`: trae unas 40 instrumentaciones y detectores de nubes que no se usan, y las de Nest y Express no funcionan con NestJS 12 en ESM.
 - Cargar el SDK con `node --import` y el hook de ESM: obliga a cambiar los scripts de `nest start`, y con `register` como primer import ya se trazan HTTP y PostgreSQL. Se retoma si upstream publica la instrumentación de NestJS 12 basada en ese hook.
 - Agentes propietarios (Datadog, New Relic): atan el código a un proveedor.
@@ -318,9 +324,9 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
 - **Métrica de salud `health.status`** (en Prometheus, `health_status`): el readiness exportado como número (2 `UP`, 1 `DEGRADED`, 0 `DOWN`), con una serie global (`health_check="readiness"`) y una por dependencia (`database`, `telemetryCollector`).
   - Se evalúa en cada lectura del exportador (cada 15 s), no cuando alguien llama a `/health/ready`, así que no depende de que un monitor lo consulte.
   - La API registra un log en cada cambio de estado, no uno cada 15 s.
-  - Si la serie deja de llegar, la API está caída, tiene la telemetría apagada o no hay collector. Con el collector caído tampoco llegan métricas, así que su caída se ve como "sin datos", no como `DEGRADED`.
+  - Si la serie deja de llegar, la API está caída, tiene la telemetría apagada o no hay collector. Con el collector caído tampoco llegan métricas, así que su caída no se ve como `DEGRADED`. Para distinguirla, el collector envía sus propias métricas directo a Grafana, fuera de sus pipelines (`service.telemetry` en `infra/otel/collector.yaml`). Si dejan de llegar, el collector está caído.
 - **Dashboard "Catálogo de Productos UPC"**, versionado en `infra/grafana/dashboards/catalogo.json` y cargado por provisioning al arrancar Grafana:
-  - Salud: estado actual del readiness, de PostgreSQL y del collector (`UP`, `DEGRADED`, `DOWN` o `SIN DATOS`) y su historial.
+  - Salud: estado actual del readiness y de PostgreSQL según la API (`UP`, `DEGRADED`, `DOWN` o `SIN DATOS`), estado del collector según sus propias métricas (`UP` o `DOWN`) e historial del readiness.
   - API: peticiones por segundo, porcentaje de 5xx, rechazos 401 y 403, latencia p95 total y por ruta, y PostgreSQL (consultas por segundo, latencia p95 y pool de conexiones).
   - Front: Web Vitals p75 con los umbrales de Google (LCP < 2,5 s, INP < 200 ms, CLS < 0,1, FCP < 1,8 s, TTFB < 800 ms), páginas vistas, errores de la API vistos por el usuario, errores de JavaScript y latencia de la API desde el cliente.
   - Runtime de Node.js en dos filas, una por proceso: la API (`catalogo-api`) y el servidor de Next.js (`catalogo-web`). Cada una muestra el retraso y el uso del event loop y el heap. Cada proceso tiene su propio event loop, y mezclarlos en un panel escondía cuál se bloqueaba. El código del navegador no corre en ninguno de los dos.
@@ -330,15 +336,31 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
 
   | Alerta | Condición | Espera | Severidad |
   |---|---|---|---|
-  | API caída o sin reportar | Readiness `DOWN`, o sin la métrica de salud por más de 1 minuto | 1 min | critical |
+  | Collector de telemetría caído | Sin las métricas propias del collector por más de 1 minuto | 1 min | warning |
+  | API caída o sin reportar | Readiness `DOWN`, o sin la métrica de salud con el collector en pie | 1 min | critical |
   | API degradada | Readiness `DEGRADED` | 5 min | warning |
   | Respuestas 5xx por encima del 5 % | Proporción de 5xx en los últimos 5 minutos | 5 min | critical |
   | Latencia p95 por encima de 1 s | p95 de todas las rutas en los últimos 5 minutos | 10 min | warning |
 
-  No hay punto de contacto configurado: las alertas se ven en Grafana (_Alerting > Alert rules_), pero no se envían. Recibirlas por correo, Slack o webhook es agregar un contact point en el mismo archivo.
+  - **Envío por correo.** El mismo archivo define el contact point "Correo del equipo" y la política de envío: un correo por alerta, otro cuando se resuelve, y una repetición cada 4 h si sigue activa.
+    - El destinatario sale de `ALERT_EMAIL_TO` y el servidor, de `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` y `SMTP_FROM`. Todas son obligatorias, menos el usuario y la contraseña, y las valida `infra/grafana/entrypoint.sh` antes de arrancar Grafana.
+    - En local, el perfil levanta **Mailpit**, un SMTP de prueba que guarda los correos sin enviarlos y los muestra en `http://localhost:8025`. Con un proveedor real basta cambiar esas variables.
+  - **Sin falsas alarmas cuando cae el collector.** Con el collector caído no llega nada de la API. Por eso "API caída" solo se evalúa cuando el collector sí reporta, y sin datos conserva su último estado (`KeepLast`): no se dispara en falso ni se da por resuelta una caída que no se puede ver.
+  - **Por qué el collector envía sus métricas directo a Grafana.** Así no hace falta reemplazar la configuración de Prometheus de la imagen `otel-lgtm`, que no tiene scrapes.
 
 **Para producción**
-`grafana/otel-lgtm` está pensado para desarrollo y demos: guarda todo en un solo volumen local, sin retención configurada ni alta disponibilidad. En producción la API no cambia; solo cambian los exportadores del collector:
+`grafana/otel-lgtm` está pensado para desarrollo y demos: guarda todo en un solo volumen local y no tiene alta disponibilidad.
+
+- **Retención local:** 7 días para las métricas (Prometheus) y las trazas (Tempo), con argumentos que los scripts de la imagen pasan a cada proceso (`PROMETHEUS_EXTRA_ARGS` y `TEMPO_EXTRA_ARGS` en el compose).
+  - Loki no tiene flag para el período de retención, solo su archivo de configuración. Los logs se guardan hasta borrar el volumen (`down -v`).
+  - En producción, la retención de las tres señales se configura en el backend.
+- **Muestreo:** hoy se guarda el 100 % de las trazas, porque con el tráfico de la prueba sobra. Con más tráfico, se muestrea en el collector y no en la API:
+  - el procesador `tail_sampling` guarda siempre las trazas con error o lentas y un porcentaje del resto;
+  - o `probabilistic_sampler` guarda un porcentaje fijo.
+
+  Las métricas no dependen del muestreo: se calculan sobre todas las peticiones.
+
+En producción la API no cambia; solo cambian los exportadores del collector:
 
 | Escenario | Backend detrás del collector |
 |---|---|
@@ -346,7 +368,7 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
 | Un solo VPS pequeño | **OpenObserve** en un contenedor, que recibe OTLP y guarda las tres señales con poca memoria |
 | Sin infraestructura propia | Grafana Cloud, con el exportador del collector apuntando a su endpoint OTLP |
 
-En cualquier escenario se suma un chequeo **externo** a `/health/ready` con alertas (`DEGRADED` avisa, `DOWN` despierta a alguien) (si el servidor se cae, un monitor alojado en él no avisa), además de un contact point real para las alertas versionadas.
+En cualquier escenario se suma un chequeo **externo** a `/health/ready` con alertas (`DEGRADED` avisa, `DOWN` despierta a alguien) (si el servidor se cae, un monitor alojado en él no avisa), y las variables `SMTP_*` apuntan a un proveedor de correo real en vez de Mailpit.
 
 **Alternativas descartadas**
 - Enviar directo del SDK al backend, sin collector: más simple, pero cada cambio de backend, de muestreo o de filtrado toca la configuración de cada servicio. El collector deja eso fuera de la API.

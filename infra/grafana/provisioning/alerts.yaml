@@ -1,10 +1,35 @@
-# Alertas de la API (ADR-08), cargadas por provisioning al arrancar Grafana, igual que el dashboard.
-# El compose monta este archivo en la carpeta de provisioning de alerting de grafana/otel-lgtm.
-# Se editan aquí: Grafana no deja modificar en la interfaz una regla que viene de un archivo.
+# Alertas de la API y del collector (ADR-08) y su envío por correo, cargados por provisioning al
+# arrancar Grafana, igual que el dashboard. El compose monta este archivo en la carpeta de
+# provisioning de alerting de grafana/otel-lgtm. Se editan aquí: Grafana no deja modificar en la
+# interfaz lo que viene de un archivo.
 #
-# No hay punto de contacto configurado: las alertas se ven en Grafana (Alerting > Alert rules), pero
-# no se envían. Para recibirlas, agregar un contact point (correo, Slack, webhook) en este archivo.
+# El destinatario sale de ALERT_EMAIL_TO y el servidor de correo de SMTP_* (.env); Grafana
+# reemplaza ${ALERT_EMAIL_TO} al cargar el archivo.
 apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Correo del equipo
+    receivers:
+      - uid: catalogo-email
+        type: email
+        settings:
+          # Una o varias direcciones separadas por punto y coma.
+          addresses: ${ALERT_EMAIL_TO}
+          # Un solo correo para todos los destinatarios, no uno por persona.
+          singleEmail: true
+        # También avisa cuando la alerta se resuelve.
+        disableResolveMessage: false
+
+# Todas las alertas van al correo del equipo. Agrupa por alerta: un correo por alerta que se
+# dispara, y lo repite cada 4 horas si sigue activa.
+policies:
+  - orgId: 1
+    receiver: Correo del equipo
+    group_by: ["grafana_folder", "alertname"]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
 
 groups:
   - orgId: 1
@@ -12,10 +37,10 @@ groups:
     folder: Catálogo de Productos UPC
     interval: 1m
     rules:
-      # Readiness DOWN (no responde PostgreSQL) o la API dejó de reportar: caída, con la telemetría
-      # apagada o sin collector. Las dos cosas significan que no se sabe si la API atiende.
-      - uid: catalogo-api-down
-        title: API caída o sin reportar
+      # El collector dejó de enviar sus propias métricas: está caído. Con él caído tampoco llega nada
+      # de la API ni del front, así que esta alerta explica por qué el dashboard queda sin datos.
+      - uid: catalogo-collector-down
+        title: Collector de telemetría caído
         condition: C
         data:
           - refId: A
@@ -23,7 +48,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: last_over_time(health_status{job="catalogo-api", health_check="readiness"}[1m])
+              expr: count(last_over_time(otelcol_process_uptime_seconds_total{job="otel-collector"}[1m])) or on() vector(0)
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -40,12 +65,56 @@ groups:
         execErrState: Error
         for: 1m
         labels:
+          severity: warning
+        annotations:
+          summary: El collector de OpenTelemetry no envía métricas
+          description: >-
+            Sin el collector no llegan trazas, métricas ni logs de la API ni del front; la API sigue
+            atendiendo (readiness DEGRADED). Revisar docker compose ps y los logs de otel-collector,
+            y su estado en http://127.0.0.1:13133/.
+
+      # Readiness DOWN (no responde PostgreSQL) o la API dejó de reportar con el collector en pie:
+      # está caída o con la telemetría apagada. Si el collector está caído no se puede saber, y lo
+      # avisa la alerta anterior: por eso la consulta solo da 0 cuando el collector sí reporta.
+      - uid: catalogo-api-down
+        title: API caída o sin reportar
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # max() quita las etiquetas de la serie: así la API reportando DOWN y la API sin reportar
+              # (vector(0)) son la misma instancia de alerta, y no una que se resuelve y otra que se dispara.
+              expr: >-
+                max(last_over_time(health_status{job="catalogo-api", health_check="readiness"}[1m]))
+                or on() (vector(0) and on() count(last_over_time(otelcol_process_uptime_seconds_total{job="otel-collector"}[1m])))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        # Sin datos solo pasa con el collector caído, y eso lo avisa "Collector de telemetría caído".
+        # KeepLast conserva el último estado: no se da por resuelta una caída que no se puede ver.
+        noDataState: KeepLast
+        execErrState: Error
+        for: 1m
+        labels:
           severity: critical
         annotations:
           summary: La API no está lista o no envía métricas
           description: >-
             El readiness está en DOWN (no responde PostgreSQL) o la API no envía métricas desde hace
-            más de un minuto. Revisar GET /health/ready y los logs de la API.
+            más de un minuto aunque el collector funciona: está caída o con la telemetría apagada.
+            Revisar GET /health/ready y los logs de la API.
 
       # Readiness DEGRADED: la API atiende, pero falla una dependencia no crítica (el collector).
       - uid: catalogo-api-degraded
@@ -57,7 +126,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: last_over_time(health_status{job="catalogo-api", health_check="readiness"}[1m])
+              expr: max(last_over_time(health_status{job="catalogo-api", health_check="readiness"}[1m]))
               instant: true
           - refId: B
             datasourceUid: __expr__
@@ -153,3 +222,111 @@ groups:
           description: >-
             Revisar el panel Latencia p95 por ruta y SQL p95 del dashboard, y las trazas de más de
             100 ms en Tempo.
+
+  # Experiencia en el navegador (catalogo-web). Umbrales de Google para el p75 de los Web Vitals.
+  # Con poco tráfico no hay datos y no es una alerta.
+  - orgId: 1
+    name: catalogo-web
+    folder: Catálogo de Productos UPC
+    interval: 1m
+    rules:
+      - uid: catalogo-web-lcp
+        title: LCP p75 por encima de 2,5 s
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                histogram_quantile(0.75, sum by (le) (increase(browser_web_vital_duration_milliseconds_bucket{job="catalogo-web", web_vital_name="LCP"}[30m])))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [2500] }
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: El contenido principal tarda más de 2,5 s en mostrarse para 1 de cada 4 visitas
+          description: >-
+            El LCP p75 de los últimos 30 minutos supera el umbral de Google. Revisar el panel LCP
+            p75 por página del dashboard para ver qué página es.
+
+      - uid: catalogo-web-inp
+        title: INP p75 por encima de 200 ms
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                histogram_quantile(0.75, sum by (le) (increase(browser_web_vital_duration_milliseconds_bucket{job="catalogo-web", web_vital_name="INP"}[30m])))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [200] }
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: La interfaz tarda más de 200 ms en responder a clics y teclas
+          description: >-
+            El INP p75 de los últimos 30 minutos supera el umbral de Google: el navegador está ocupado
+            cuando el usuario interactúa. Revisar el panel INP del dashboard y los errores de JavaScript.
+
+      - uid: catalogo-web-js-errors
+        title: Errores de JavaScript en el navegador
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(browser_error_total{job="catalogo-web"}[10m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Más de 5 errores de JavaScript en 10 minutos en el navegador
+          description: >-
+            Errores no capturados o promesas rechazadas en el front. Revisar el panel Errores JS del
+            dashboard y reproducir en la página afectada con la consola abierta.
