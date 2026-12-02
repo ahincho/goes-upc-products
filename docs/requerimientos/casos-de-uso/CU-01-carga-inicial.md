@@ -36,7 +36,7 @@ El operador ejecuta `pnpm load` (o llama a `POST /load`).
 | 6 | Sistema | Valida cada fila con las reglas de RN-06 y la marca como válida, rechazada (con motivos) o válida con advertencias. |
 | 7 | Sistema | Crea las categorías y subcategorías que aparecen en las filas válidas (`ON CONFLICT DO NOTHING`). |
 | 8 | Sistema | Inserta los productos válidos con `ON CONFLICT (upc_code) DO NOTHING`. Cada fila queda como `loaded` (insertada) o `skipped` (el UPC ya existía). |
-| 9 | Sistema | Crea o actualiza `admin@prueba.local` (admin) y `manager@prueba.local` (manager) con la contraseña hasheada. |
+| 9 | Sistema | Crea o actualiza `admin@prueba.local` (admin) y `manager@prueba.local` (manager) con la contraseña hasheada. Las contraseñas salen de `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD`; el `.env.example` trae las del PDF. |
 | 10 | Sistema | Confirma la transacción y guarda el resumen en `import_runs.summary`. |
 | 11 | Sistema | Muestra el resumen: categorías, subcategorías y productos creados y existentes, filas rechazadas y advertencias, cada una con su línea, `Id` del CSV y motivo. |
 
@@ -67,6 +67,7 @@ Las filas inválidas **no** son una excepción: son parte del flujo normal (paso
 | RN-05 | Volver a ejecutar la carga no sobrescribe productos editados desde el front | [DB-05](../../observaciones/04-modelo-datos.md) |
 | RN-06 | **Rechazo:** columnas distintas de 9, UPC que no tiene 12 dígitos, categoría o subcategoría vacía, subcategoría cuyo prefijo no coincide con la categoría, fecha inválida o fuera de formato, UPC repetido, fila idéntica a otra. **Advertencia (se carga):** descripción vacía, dígito verificador UPC-A inválido, fecha de alta posterior a la de modificación | [ADR-05](../../ADR.md) |
 | RN-07 | Las contraseñas se guardan con hash bcrypt | [SEC-04](../../observaciones/01-seguridad.md) |
+| RN-08 | Las contraseñas semilla son configuración obligatoria, de al menos 8 caracteres; con `NODE_ENV=production` la API no arranca si son las del PDF, que son públicas | [SEG-09](../../SEGURIDAD.md) |
 | RN-08 | Todo ocurre en una sola transacción | ADR-05 |
 | RN-09 | `POST /load` exige sesión de administrador: una escritura masiva no se expone sin autenticación | [API-05](../../observaciones/02-contrato-api.md) |
 
@@ -133,3 +134,4 @@ Ninguna. CSV-04 (gana la primera aparición), CSV-12 (fila con 10 columnas: se r
 | Fecha | Cambio |
 |---|---|
 | 2026-12-01 | Creación |
+| 2026-12-01 | Las contraseñas semilla salen de la configuración (`SEED_ADMIN_PASSWORD`, `SEED_MANAGER_PASSWORD`) |

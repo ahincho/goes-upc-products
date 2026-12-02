@@ -36,5 +36,5 @@
 {"type":"arrow","id":"aa3e","x":910,"y":840,"width":0,"height":30,"points":[[0,0],[0,30]],"strokeColor":"#ef4444","endArrowhead":"arrow"},
 {"type":"rectangle","id":"ea","x":740,"y":870,"width":360,"height":70,"backgroundColor":"#ffc9c9","fillStyle":"solid","strokeColor":"#ef4444","roundness":{"type":3},"label":{"text":"403 Forbidden\nel catálogo no cambia","fontSize":16}},
 {"type":"rectangle","id":"note","x":0,"y":990,"width":1120,"height":110,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeColor":"#f59e0b","roundness":{"type":3},"label":{"text":"Ocultar botones y proteger rutas en el front es comodidad: la garantía está en la API (HU-04 DoD).\nEl admin recorre las mismas pantallas con las acciones visibles (D-09).\nLa redirección de /products/new y /products/[id]/edit es un agregado: el PDF solo pide ocultar botones.","fontSize":16}},
-{"type":"text","id":"footer","x":0,"y":1115,"text":"D-11 · HU-04 · Borrador 2026-12-01 · Casos de uso: CU-02, CU-04 a CU-08 · Fuente: docs/ADR.md (ADR-09, ADR-12)","fontSize":14,"strokeColor":"#757575"}
+{"type":"text","id":"footer","x":0,"y":1115,"text":"D-11 · HU-04 · Vigente 2026-12-01 · Casos de uso: CU-02, CU-04 a CU-08 · Fuente: docs/ADR.md (ADR-09, ADR-12)","fontSize":14,"strokeColor":"#757575"}
 ]

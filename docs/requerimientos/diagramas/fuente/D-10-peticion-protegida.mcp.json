@@ -19,13 +19,13 @@
 {"type":"diamond","id":"d2","x":360,"y":290,"width":240,"height":120,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeColor":"#f59e0b","label":{"text":"¿Trae la cookie\nde sesión?","fontSize":16}},
 {"type":"text","id":"td2no","x":610,"y":325,"text":"No","fontSize":16},
 {"type":"arrow","id":"ad2e","x":600,"y":350,"width":50,"height":0,"points":[[0,0],[50,0]],"strokeColor":"#ef4444","endArrowhead":"arrow"},
-{"type":"rectangle","id":"e2","x":650,"y":310,"width":270,"height":80,"backgroundColor":"#ffc9c9","fillStyle":"solid","strokeColor":"#ef4444","roundness":{"type":3},"label":{"text":"401 «Falta el token»\nFront: va a /login","fontSize":16}},
+{"type":"rectangle","id":"e2","x":650,"y":310,"width":270,"height":80,"backgroundColor":"#ffc9c9","fillStyle":"solid","strokeColor":"#ef4444","roundness":{"type":3},"label":{"text":"401 «Falta el token\nde acceso»\nFront: va a /login","fontSize":16}},
 {"type":"text","id":"td2si","x":490,"y":412,"text":"Sí","fontSize":16},
 {"type":"arrow","id":"ad2d3","x":480,"y":410,"width":0,"height":40,"points":[[0,0],[0,40]],"endArrowhead":"arrow"},
-{"type":"diamond","id":"d3","x":360,"y":450,"width":240,"height":120,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeColor":"#f59e0b","label":{"text":"¿JWT válido y\nusuario existe?","fontSize":16}},
+{"type":"diamond","id":"d3","x":360,"y":450,"width":240,"height":120,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeColor":"#f59e0b","label":{"text":"¿Sesión válida y\nno revocada?","fontSize":16}},
 {"type":"text","id":"td3no","x":610,"y":485,"text":"No","fontSize":16},
 {"type":"arrow","id":"ad3e","x":600,"y":510,"width":50,"height":0,"points":[[0,0],[50,0]],"strokeColor":"#ef4444","endArrowhead":"arrow"},
-{"type":"rectangle","id":"e3","x":650,"y":460,"width":270,"height":100,"backgroundColor":"#ffc9c9","fillStyle":"solid","strokeColor":"#ef4444","roundness":{"type":3},"label":{"text":"401 (firma inválida,\nexpirado o usuario\nborrado)\nFront: va a /login","fontSize":16}},
+{"type":"rectangle","id":"e3","x":650,"y":460,"width":270,"height":100,"backgroundColor":"#ffc9c9","fillStyle":"solid","strokeColor":"#ef4444","roundness":{"type":3},"label":{"text":"401 (firma inválida,\nexpirada, revocada o\nusuario borrado)\nFront: va a /login","fontSize":16}},
 {"type":"text","id":"td3si","x":490,"y":572,"text":"Sí","fontSize":16},
 {"type":"arrow","id":"ad3d4","x":480,"y":570,"width":0,"height":40,"points":[[0,0],[0,40]],"endArrowhead":"arrow"},
 {"type":"diamond","id":"d4","x":360,"y":610,"width":240,"height":120,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeColor":"#f59e0b","label":{"text":"¿Rol\nautorizado?","fontSize":16}},
@@ -56,5 +56,5 @@
 {"type":"rectangle","id":"f2","x":20,"y":1210,"width":260,"height":80,"backgroundColor":"#b2f2bb","fillStyle":"solid","strokeColor":"#22c55e","roundness":{"type":3},"label":{"text":"Muestra el resultado\no la confirmación","fontSize":16}},
 {"type":"rectangle","id":"e7","x":650,"y":1200,"width":270,"height":100,"backgroundColor":"#ffc9c9","fillStyle":"solid","strokeColor":"#ef4444","strokeStyle":"dashed","roundness":{"type":3},"label":{"text":"En cualquier paso:\n500 con requestId\nFront: aviso con\nel requestId","fontSize":16}},
 {"type":"rectangle","id":"note","x":0,"y":1340,"width":1190,"height":130,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeColor":"#f59e0b","roundness":{"type":3},"label":{"text":"Rol: GET lo pueden admin y manager; POST, PUT y DELETE solo admin (HU-03 CA5, HU-04 CA4).\nDatos: en GET solo se valida el id; en escrituras, el body. Un campo extra (token, auditoría) es 400.\nLa API firma y valida con su propio JWT_SECRET; el cliente no conoce ningún secreto (SEC-01).\nOrden en NestJS: CORS, AuthenticationGuard (401), AuthorizationGuard con políticas (403), ValidationPipe (400).","fontSize":16}},
-{"type":"text","id":"footer","x":0,"y":1485,"text":"D-10 · HU-03 y HU-04 · Borrador 2026-12-01 · Fuente: docs/ADR.md (ADR-06, ADR-09, ADR-11)","fontSize":14,"strokeColor":"#757575"}
+{"type":"text","id":"footer","x":0,"y":1485,"text":"D-10 · HU-03 y HU-04 · Vigente 2026-12-01 · Fuente: docs/ADR.md (ADR-06, ADR-09, ADR-11)","fontSize":14,"strokeColor":"#757575"}
 ]

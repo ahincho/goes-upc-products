@@ -17,7 +17,8 @@ Como dueño del catálogo, quiero que solo los usuarios autenticados puedan acce
 ## Cómo se resuelve
 - **Login:** `POST /auth/login` con las credenciales en el body. La API compara la contraseña con su hash bcrypt y emite un JWT HS256 firmado con **su propio** `JWT_SECRET`, que entrega en una **cookie httpOnly** `catalogo_session` (`SameSite=Strict`, `Secure` en producción). El body de la respuesta es `{ user, expiresIn }`: el token nunca aparece en el body ni en la URL ([ADR-09](../../ADR.md)).
 - **Cada petición** pasa por la cadena de D-10: CORS, sesión (401) y rol (403). La API vuelve a leer el usuario y su rol de la base en cada petición.
-- **Sesión en el front:** el front no maneja el token (la cookie no es legible desde JavaScript). Pregunta quién es el usuario con `GET /auth/me` y, ante cualquier 401, vuelve a `/login` ([ADR-12](../../ADR.md)).
+- **Sesión en el front:** el front no maneja el token (la cookie no es legible desde JavaScript). Pregunta quién es el usuario con `GET /auth/me` y, ante cualquier 401, vuelve a `/login?motivo=expired` o `/login?motivo=invalid`. El código se traduce a un texto fijo, así que un enlace manipulado no puede mostrar un mensaje arbitrario ([ADR-12](../../ADR.md)).
+- **Cierre de sesión:** `POST /auth/logout` borra la cookie y **revoca el token**: la API guarda su `jti` en `revoked_tokens` hasta su expiración y rechaza ese token con 401. Se revoca solo esa sesión; las de otros navegadores del mismo usuario siguen ([ADR-09](../../ADR.md), D-03).
 - **Mensaje único** para credenciales inválidas, con el mismo tiempo de respuesta exista o no el usuario, y **límite de intentos** con `@nestjs/throttler` (429).
 
 ## Flujo
@@ -70,6 +71,7 @@ Característica: Autenticación
       | con un JWT expirado                      |
       | con un JWT con alg none                  |
       | con un token en el body y sin cookie     |
+      | con un JWT revocado al cerrar sesión     |
 
   Escenario: CA4 · La sesión se mantiene entre recargas
     Dado la pantalla /login
@@ -88,6 +90,7 @@ Característica: Autenticación
     Dado una sesión iniciada
     Cuando pulso «Cerrar sesión»
     Entonces la API borra la cookie con POST /auth/logout y vuelvo a /login
+    Y la API revoca el token: una copia de la cookie anterior recibe 401 «La sesión se cerró; inicia sesión de nuevo»
     Y si tengo otra pestaña abierta, también vuelve a /login
     Y el botón «Atrás» del navegador no muestra el catálogo
 ```
@@ -113,7 +116,7 @@ El PDF pide varias prácticas inseguras. **Ninguna se implementa, ni siquiera mi
 | Endpoint de login | `curl -c cookies.txt -X POST http://localhost:3000/auth/login -H "Content-Type: application/json" -d '{"username":"admin@prueba.local","password":"Admin123!"}'` → `{ user, expiresIn }` y la cookie en `cookies.txt` |
 | El token no expira | **Desviación:** expira según `JWT_EXPIRES_IN` (ver SEC-03) |
 | Pantalla de login y logout en el front | Escenarios de prueba 1 a 4 |
-| Pruebas automatizadas | `pnpm test:e2e`: cookie `HttpOnly` y `SameSite=Strict`, mensaje único, `GET /auth/login` → 404, token en el body sin efecto, logout |
+| Pruebas automatizadas | `pnpm test:e2e`: cookie `HttpOnly` y `SameSite=Strict`, mensaje único, `GET /auth/login` → 404, token en el body sin efecto, logout y token revocado después del logout |
 
 ## Escenarios de prueba
 
@@ -123,6 +126,7 @@ El PDF pide varias prácticas inseguras. **Ninguna se implementa, ni siquiera mi
 | 2 | Login incorrecto | Contraseña equivocada, y luego un usuario inexistente | «Usuario o contraseña incorrectos» en los dos casos; sigue en `/login` |
 | 3 | Persistencia | Recargar `/products` | Sigue con la sesión |
 | 4 | Cerrar sesión | «Cerrar sesión» y luego «Atrás» | Vuelve a `/login`; no ve el catálogo |
+| 4b | Cookie copiada | Guardar la cookie con `curl -c`, cerrar sesión en el navegador y repetir `curl -b cookies.txt http://localhost:3000/products` | 401 «La sesión se cerró; inicia sesión de nuevo» |
 | 5 | Sin sesión | `curl http://localhost:3000/products` | 401 |
 | 6 | JWT manipulado | Cambiar `role` a `admin` en el payload del JWT de la cookie de un manager | 401 (la firma no coincide) |
 | 7 | Login por GET | `curl "http://localhost:3000/auth/login?username=...&password=..."` | 404 |
@@ -138,3 +142,4 @@ Ninguna. SEC-03, SEC-05 y SEC-10 quedaron decididas el 2026-12-01.
 |---|---|
 | 2026-12-01 | Creación |
 | 2026-12-01 | Sesión en cookie httpOnly; se eliminan el login por `GET`, `X-Jwt-Secret` y el token en `localStorage`; mensaje único en el login |
+| 2026-12-01 | Se alinea con el código: el cierre de sesión revoca el token (CA3, CA6, escenario 4b) y el front muestra el motivo del cierre con un código fijo |
