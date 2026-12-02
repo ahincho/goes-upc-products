@@ -55,6 +55,7 @@ class RedactUrlSpanProcessor implements tracing.SpanProcessor {
 }
 
 let sdk: NodeSDK | undefined;
+let collectorEndpoint: string | undefined;
 let shutdownOnce: Promise<void> | undefined;
 
 /**
@@ -98,11 +99,17 @@ export function startTelemetry(config: TelemetryConfig): void {
     ],
   });
   sdk.start();
+  collectorEndpoint = config.endpoint;
 }
 
 /** Si el SDK arrancó: los logs solo se exportan entonces. */
 export function isTelemetryEnabled(): boolean {
   return sdk !== undefined;
+}
+
+/** El endpoint OTLP del collector si la telemetría está encendida; lo revisa el readiness. */
+export function telemetryEndpoint(): string | undefined {
+  return collectorEndpoint;
 }
 
 /** La traza activa, para correlacionar cada línea de log. `undefined` fuera de una petición. */

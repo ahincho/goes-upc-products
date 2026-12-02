@@ -36,7 +36,8 @@ services:
       db:
         condition: service_healthy
 
-  # API NestJS en un contenedor, con /health como healthcheck (HU-E2).
+  # API NestJS en un contenedor, con /health/live como healthcheck (HU-E2, ADR-08). Si queda
+  # unhealthy, autoheal la reinicia.
   # Opcional: para desarrollo se usa `pnpm dev`. Se levanta con:
   #   docker compose --profile app up -d --build
   # Ocupa el puerto 3000: no correr a la vez que `pnpm dev`.
@@ -65,12 +66,37 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Liveness, no readiness: con la base caída la API responde DOWN en /health/ready, pero
+    # reiniciarla no arregla la base. Solo se reinicia si el proceso no responde o su heap se dispara.
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health > /dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -q -T 2 -O /dev/null http://localhost:3000/health/live || exit 1"]
       interval: 10s
       timeout: 3s
-      retries: 5
+      retries: 3
       start_period: 20s
+    labels:
+      # autoheal reinicia solo los contenedores con esta etiqueta.
+      autoheal: "true"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Reinicia los contenedores con la etiqueta autoheal=true cuando quedan unhealthy. Docker Compose
+  # no lo hace: restart solo actúa cuando el proceso termina, y un proceso colgado no termina.
+  # Necesita el socket de Docker, que equivale a control total del host: solo para este compose
+  # local. En producción lo hace el orquestador (livenessProbe de Kubernetes, Swarm, ECS) (ADR-08).
+  autoheal:
+    image: willfarrell/autoheal:1.2.0
+    container_name: prueba-upc-autoheal
+    profiles: ["app"]
+    restart: unless-stopped
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal
+      AUTOHEAL_INTERVAL: "5"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
     logging:
       driver: json-file
       options:

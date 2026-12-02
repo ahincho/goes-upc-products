@@ -17,5 +17,6 @@ WORKDIR /repo
 COPY --from=build /repo /repo
 WORKDIR /repo/apps/api
 EXPOSE 3000
-# Aplica las migraciones pendientes (idempotente) y levanta la API.
-CMD ["sh", "-c", "node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js && node dist/main.js"]
+# Aplica las migraciones pendientes (idempotente) y levanta la API. Con exec, Node reemplaza al shell
+# y queda como PID 1: recibe el SIGTERM de docker stop y de un reinicio y cierra ordenadamente.
+CMD ["sh", "-c", "node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js && exec node dist/main.js"]
