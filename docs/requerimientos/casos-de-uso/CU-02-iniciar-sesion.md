@@ -29,7 +29,7 @@ El usuario abre el front sin sesión, o una petición devolvió 401 y el front l
 | 1 | Usuario | Abre `/login`, escribe usuario y contraseña y pulsa «Iniciar sesión». |
 | 2 | Front | Valida que ambos campos estén completos. |
 | 3 | Front | Envía `POST /auth/login` con el body `{ username, password }` y `credentials: 'include'`. |
-| 4 | API | Revisa el límite de intentos de login (throttling). |
+| 4 | API | Revisa los dos límites de intentos: por IP (throttling) y por cuenta (fallos recientes de ese usuario). |
 | 5 | API | Busca el usuario por `username`. |
 | 6 | API | Compara la contraseña con el hash bcrypt (si el usuario no existe, compara contra un hash ficticio para tardar lo mismo). |
 | 7 | API | Firma un JWT HS256 con su `JWT_SECRET`: `{ sub, username, role }`, emisor, audiencia y expiración `JWT_EXPIRES_IN`. |
@@ -46,6 +46,7 @@ El usuario abre el front sin sesión, o una petición devolvió 401 y el front l
 |---|---|---|---|---|
 | E1 | 2 | Usuario o contraseña vacíos | — (no se envía) | «Ingresa tu usuario y tu contraseña.» |
 | E2 | 4 | Más de 10 intentos en un minuto desde la misma IP | `429 Too Many Requests` | «Demasiados intentos de inicio de sesión. Espera un minuto antes de reintentar.» |
+| E2b | 4 | La cuenta acumuló 5 fallos en 15 minutos (exista o no el usuario) | `429 Too Many Requests`, aunque la contraseña sea correcta | «Demasiados intentos fallidos para este usuario. Espera N minutos antes de reintentar.» |
 | E3 | 5–6 | El usuario no existe o la contraseña es incorrecta | `401 Unauthorized` | «Usuario o contraseña incorrectos» (el mismo mensaje en los dos casos, RN-05) |
 | E4 | 3–8 | Error inesperado | `500` con `requestId` | Mensaje genérico con el `requestId` |
 
@@ -60,7 +61,7 @@ El usuario abre el front sin sesión, o una petición devolvió 401 y el front l
 | RN-05 | Un único mensaje para usuario inexistente y contraseña incorrecta, con el mismo tiempo de respuesta | HU-03 CA2; [SEC-10](../../observaciones/01-seguridad.md) |
 | RN-06 | Las contraseñas se comparan contra un hash bcrypt; nunca se guardan ni se devuelven en texto plano | [SEC-04](../../observaciones/01-seguridad.md) |
 | RN-07 | Ni la contraseña ni el token se registran en los logs | ADR-07 |
-| RN-08 | El login tiene límite de intentos por IP | SEC-10; ADR-09 |
+| RN-08 | El login tiene dos límites: 10 intentos por minuto por IP y 5 fallos en 15 minutos por cuenta. El de cuenta solo cuenta los fallos, un login correcto lo reinicia y responde igual exista o no el usuario. La IP real detrás de un proxy sale de `TRUST_PROXY` | SEC-10; ADR-09; [SEG-10](../../SEGURIDAD.md) |
 
 ## Datos
 
@@ -134,3 +135,4 @@ Ninguna.
 |---|---|
 | 2026-12-01 | Creación |
 | 2026-12-01 | Sesión en cookie httpOnly; sin login por `GET` ni `X-Jwt-Secret`; mensaje único (SEC-10) |
+| 2026-12-01 | Límite de fallos por cuenta, además del límite por IP (E2b, RN-08) |

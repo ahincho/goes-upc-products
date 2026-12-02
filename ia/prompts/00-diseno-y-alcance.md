@@ -146,6 +146,10 @@ El prompt pide crear la rama desde `origin/main`, revisar el diff de cada archiv
 
 **Resultado:** PR #35, con Auto-fix activado para vigilar el CI.
 
+> Sí, mergéalo
+
+**Resultado:** la IA mergeó el PR #35 tras confirmar en GitHub que seguía abierto. Como había entrado el PR #36 (límite de fallos por cuenta, SEG-10), actualizó CU-02, HU-03 (CA2) y D-03 con los dos límites de intentos: 10 por minuto por IP y 5 fallos en 15 minutos por cuenta.
+
 ## Qué se aceptó, modificó o descartó (para `ia/README.md`)
 
 - **Modificado por la IA sobre el ADR original:** el ADR decía que Node 20 y 22 estaban deprecadas; la IA corrigió que la 22 sigue con soporte hasta abril de 2027. Se decidió desarrollar en 26 manteniendo compatibilidad con 22.
