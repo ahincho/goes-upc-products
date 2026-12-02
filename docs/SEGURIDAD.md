@@ -6,17 +6,18 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 - **Primera revisión y verificación del estado:** 2026-12-01, sobre `main` en `3e90151`. Cada estado se comprobó leyendo el código de ese commit y, cuando se indica, con una prueba o una corrida del CI; no se dio por resuelto nada solo porque un PR lo decía.
 - **Actualización:** 2026-12-02, sobre `main` en `868a86d`: SEG-13 resuelto en el [PR #24](https://github.com/ahincho/goes-upc-products/pull/24).
 - **Actualización:** 2026-12-02: SEG-09 resuelto en el [PR #30](https://github.com/ahincho/goes-upc-products/pull/30), con las contraseñas semilla tomadas de la configuración.
+- **Actualización:** 2026-12-02: SEG-19 resuelto en la configuración del repositorio. El ruleset de `main` bloquea el force-push y el borrado.
 
 ## Resumen
 
 | Estado | Cantidad | Hallazgos |
 |---|---|---|
-| Resuelto | 10 | SEG-01 a SEG-09, SEG-13 |
-| Abierto | 4 | SEG-10, SEG-12, SEG-17, SEG-19 |
+| Resuelto | 11 | SEG-01 a SEG-09, SEG-13, SEG-19 |
+| Abierto | 3 | SEG-10, SEG-12, SEG-17 |
 | Parcial | 1 | SEG-11 |
 | Aceptado | 4 | SEG-14, SEG-15, SEG-16, SEG-18 |
 
-**Para resolver primero:** SEG-19 (protección de `main`, sin código) y SEG-10 (límite de intentos de login).
+**Para resolver primero:** SEG-10 (límite de intentos de login) y SEG-11 (eventos de seguridad, parcial).
 
 ## Hallazgos
 
@@ -40,7 +41,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 | SEG-16 | A02 | El compose conserva valores por defecto (`prueba123`) para la base | Baja | Aceptado | Es el compose entregado con la prueba; mitigado por SEG-02 |
 | SEG-17 | A03 | Imágenes base fijadas por etiqueta, no por digest | Baja | Abierto | `node`, `postgres`, `adminer`, `autoheal`, `otel-collector` y `otel-lgtm`. Dependabot actualiza las etiquetas |
 | SEG-18 | A03 | `@nestjs/authentication` y `@nestjs/authorization` son versiones 0.1.x | Baja | Aceptado | Son el núcleo de la autenticación: revisar las notas de cada versión antes de subirlas |
-| SEG-19 | A08 | El ruleset de `main` no bloquea force-push ni borrado, ni exige la rama al día | Baja | Abierto | Ruleset `main-required-checks`: solo exige los checks |
+| SEG-19 | A08 | El ruleset de `main` no bloqueaba force-push ni borrado | Baja | Resuelto | Ruleset `main-required-checks`: reglas `non_fast_forward` y `deletion`, además de los 6 checks |
 
 ## Detalle de los abiertos y cómo resolverlos
 
@@ -48,11 +49,10 @@ Cada hallazgo abierto trae una o dos formas de resolverlo. La **recomendada** va
 
 | Prioridad | Hallazgo | Recomendada | Esfuerzo |
 |---|---|---|---|
-| 1 | SEG-19 Ruleset | Bloquear force-push y borrado | Configuración de GitHub, minutos |
-| 2 | SEG-10 Límite de login | Segundo límite por cuenta y `trust proxy` configurable | API, horas |
-| 3 | SEG-11 Eventos de seguridad | Log estructurado `security.*` | API, horas |
-| 4 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
-| 5 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
+| 1 | SEG-10 Límite de login | Segundo límite por cuenta y `trust proxy` configurable | API, horas |
+| 2 | SEG-11 Eventos de seguridad | Log estructurado `security.*` | API, horas |
+| 3 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
+| 4 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
 
 ### SEG-10 · Límite de intentos de login
 
@@ -118,13 +118,6 @@ Una etiqueta como `node:22-alpine` puede apuntar mañana a otra imagen, y quien 
   - Fijar también por digest las imágenes del compose (`postgres`, `adminer`, `autoheal`, `otel-collector` y `otel-lgtm`).
   - Es más completo, pero los PR de Dependabot se multiplican por imágenes que solo se usan en local.
 
-### SEG-19 · Protección de `main`
-
-El ruleset `main-required-checks` exige los 6 checks, pero no impide un force-push ni el borrado de `main`.
-
-- **Opción A (recomendada):** agregar al mismo ruleset las reglas `non_fast_forward` y `deletion`. Es configuración del repositorio, sin código: un `gh api` sobre el ruleset.
-- **Opción B:** además, la regla `pull_request` sin aprobaciones obligatorias. Así nadie puede empujar directo a `main`, sin bloquear a un único desarrollador. Exigir la rama al día (`strict`) es opcional: obliga a actualizar cada PR cuando entra otro.
-
 ## Resueltos después de la revisión
 
 ### SEG-13 · Grafana administrable sin credenciales desde la red
@@ -156,6 +149,17 @@ El enunciado exige `admin@prueba.local` y `manager@prueba.local` con contraseña
   - la prueba de humo del CI arranca la imagen en producción con la contraseña pública y exige que se niegue a arrancar;
   - las pruebas e2e leen las contraseñas de la configuración, y el CI usa otras distintas de las del enunciado.
 - **Descartada, la opción B:** no crear los usuarios en producción y agregar un comando para el primer administrador. Es más limpia para un despliegue real, pero agrega un comando y un paso que el enunciado no pide.
+
+### SEG-19 · Protección de `main`
+
+El ruleset `main-required-checks` exigía los 6 checks, pero no impedía un force-push ni el borrado de `main`: un push forzado podía reescribir el historial ya revisado.
+
+- **Cómo se resolvió** (opción A, en la configuración del repositorio): se agregaron al mismo ruleset las reglas `non_fast_forward` y `deletion`. El ruleset sigue sin actores que puedan saltárselo.
+- **Cómo se verificó:** `GET /repos/ahincho/goes-upc-products/rules/branches/main` devuelve `required_status_checks`, `non_fast_forward` y `deletion`, las tres del ruleset `28530482`. No se probó un force-push real contra `main`: si la regla fallara, reescribiría el historial.
+- **Lo que se dejó fuera a propósito:**
+  - la regla `pull_request` (opción B): hoy todo entra por PR y los checks requeridos ya frenan un push directo sin CI;
+  - exigir la rama al día (`strict`): obligaría a actualizar cada PR cada vez que entra otro.
+- **Qué impide que vuelva:** nada en el repositorio; es configuración de GitHub. Si el ruleset cambia, se revisa con el mismo `GET`.
 
 ## Controles verificados
 
