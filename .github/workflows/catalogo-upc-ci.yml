@@ -169,6 +169,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # El compose no publica nada fuera de 127.0.0.1 ni deja Grafana administrable sin login.
+      - name: check-compose-exposure
+        id: check-compose-exposure
+        run: bash scripts/ci/check-compose-exposure.sh
+
       # Sin caché de capas: la imagen se construye en pocos minutos y una caché de capas indexada a
       # mano es una salida cacheada más que mantener. Se revisa si el tiempo lo pide.
       - name: build-api-image

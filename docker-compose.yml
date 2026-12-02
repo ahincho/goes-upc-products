@@ -118,7 +118,8 @@ services:
     volumes:
       - ./infra/otel/collector.yaml:/etc/otelcol-contrib/collector.yaml:ro
     ports:
-      # OTLP/HTTP, el único transporte que usa la API.
+      # OTLP/HTTP, el único transporte que usa la API. Solo en la interfaz local: desde la red se
+      # podría inyectar telemetría falsa. La API en contenedor usa la red interna del compose.
       - "127.0.0.1:4318:4318"
       # Extensión health_check: 200 si el collector está listo. La imagen no trae shell ni
       # cliente HTTP, así que Docker no puede revisarlo desde dentro; se consulta desde fuera.
@@ -147,11 +148,12 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       # Solo se aplica cuando Grafana crea el usuario, en el primer arranque con el volumen vacío.
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
-      # Sin sesión se ven los dashboards, pero no se edita nada: la imagen trae el anónimo como Admin.
+      # La imagen activa el acceso anónimo con rol Admin. Viewer deja ver el dashboard sin login,
+      # pero no administrar Grafana ni sus fuentes de datos.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
     ports:
-      # Grafana. El 3000 y el 3001 son de la API y del front.
+      # Grafana, solo en la interfaz local. El 3000 y el 3001 son de la API y del front.
       - "127.0.0.1:3300:3000"
     volumes:
       # Métricas, logs, trazas y la base de Grafana: sobreviven a recrear el contenedor.
