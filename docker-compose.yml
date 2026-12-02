@@ -160,6 +160,11 @@ services:
       GF_SMTP_FROM_NAME: Catálogo de Productos UPC
       # Los enlaces de los correos apuntan a Grafana, no a localhost:3000 dentro del contenedor.
       GF_SERVER_ROOT_URL: http://localhost:3300
+      # Retención de 7 días para métricas y trazas: argumentos que los scripts de la imagen pasan a
+      # Prometheus (15 días por defecto) y a Tempo (14 días por defecto). Loki no tiene flag para el
+      # período de retención, solo su archivo de configuración: sus logs se guardan sin límite (ADR-08).
+      PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=7d
+      TEMPO_EXTRA_ARGS: -backend-worker.compaction.block-retention=168h
     ports:
       # Grafana, solo en la interfaz local. El 3000 y el 3001 son de la API y del front.
       - "127.0.0.1:3300:3000"
