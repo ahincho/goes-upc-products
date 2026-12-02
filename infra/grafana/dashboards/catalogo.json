@@ -17,7 +17,7 @@
     "to": "now"
   },
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "templating": {
     "list": []
   },
@@ -27,6 +27,379 @@
   "panels": [
     {
       "type": "row",
+      "id": 33,
+      "title": "Salud de la API (readiness)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "id": 34,
+      "title": "Readiness",
+      "description": "Estado global de /health/ready: DOWN si falla PostgreSQL, DEGRADED si falla el collector. SIN DATOS: la API no envía métricas desde hace más de 1 minuto. Está caída, con la telemetría apagada, o el collector no recibe.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "last_over_time(health_status{job=\"catalogo-api\",health_check=\"readiness\"}[1m])",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 2
+                },
+                "1": {
+                  "text": "DEGRADED",
+                  "color": "orange",
+                  "index": 1
+                },
+                "2": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "green",
+                "value": 2
+              }
+            ]
+          },
+          "noValue": "SIN DATOS",
+          "min": 0,
+          "max": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "id": 35,
+      "title": "PostgreSQL",
+      "description": "Conexión a la base, crítica. SIN DATOS: la API no envía métricas desde hace más de 1 minuto. Está caída, con la telemetría apagada, o el collector no recibe.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "last_over_time(health_status{job=\"catalogo-api\",health_check=\"database\"}[1m])",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 2
+                },
+                "1": {
+                  "text": "DEGRADED",
+                  "color": "orange",
+                  "index": 1
+                },
+                "2": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "green",
+                "value": 2
+              }
+            ]
+          },
+          "noValue": "SIN DATOS",
+          "min": 0,
+          "max": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "id": 36,
+      "title": "Collector",
+      "description": "Conexión al collector de OpenTelemetry, no crítica. Si el collector está caído tampoco llegan las métricas, así que su caída se ve sobre todo como SIN DATOS. SIN DATOS: la API no envía métricas desde hace más de 1 minuto. Está caída, con la telemetría apagada, o el collector no recibe.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "last_over_time(health_status{job=\"catalogo-api\",health_check=\"telemetryCollector\"}[1m])",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 2
+                },
+                "1": {
+                  "text": "DEGRADED",
+                  "color": "orange",
+                  "index": 1
+                },
+                "2": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "green",
+                "value": 2
+              }
+            ]
+          },
+          "noValue": "SIN DATOS",
+          "min": 0,
+          "max": 2
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "state-timeline",
+      "id": 37,
+      "title": "Historial del readiness",
+      "description": "Estado de cada chequeo en el tiempo. Los huecos son períodos sin datos.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 12,
+        "x": 12,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "max by (health_check) (health_status{job=\"catalogo-api\"})",
+          "legendFormat": "{{health_check}}",
+          "range": true
+        }
+      ],
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "alignValue": "left",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 2
+                },
+                "1": {
+                  "text": "DEGRADED",
+                  "color": "orange",
+                  "index": 1
+                },
+                "2": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "green",
+                "value": 2
+              }
+            ]
+          },
+          "min": 0,
+          "max": 2,
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "row",
       "id": 1,
       "title": "API NestJS (catalogo-api): tasa, errores y latencia",
       "collapsed": false,
@@ -34,7 +407,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 0
+        "y": 5
       },
       "panels": []
     },
@@ -51,7 +424,7 @@
         "h": 4,
         "w": 5,
         "x": 0,
-        "y": 1
+        "y": 6
       },
       "targets": [
         {
@@ -110,7 +483,7 @@
         "h": 4,
         "w": 5,
         "x": 5,
-        "y": 1
+        "y": 6
       },
       "targets": [
         {
@@ -178,7 +551,7 @@
         "h": 4,
         "w": 5,
         "x": 10,
-        "y": 1
+        "y": 6
       },
       "targets": [
         {
@@ -246,7 +619,7 @@
         "h": 4,
         "w": 5,
         "x": 15,
-        "y": 1
+        "y": 6
       },
       "targets": [
         {
@@ -312,7 +685,7 @@
         "h": 4,
         "w": 4,
         "x": 20,
-        "y": 1
+        "y": 6
       },
       "targets": [
         {
@@ -378,7 +751,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 5
+        "y": 10
       },
       "targets": [
         {
@@ -435,7 +808,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 5
+        "y": 10
       },
       "targets": [
         {
@@ -492,7 +865,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 13
+        "y": 18
       },
       "targets": [
         {
@@ -549,7 +922,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 13
+        "y": 18
       },
       "targets": [
         {
@@ -606,7 +979,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 13
+        "y": 18
       },
       "targets": [
         {
@@ -669,7 +1042,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 21
+        "y": 26
       },
       "panels": []
     },
@@ -686,7 +1059,7 @@
         "h": 4,
         "w": 5,
         "x": 0,
-        "y": 22
+        "y": 27
       },
       "targets": [
         {
@@ -752,7 +1125,7 @@
         "h": 4,
         "w": 5,
         "x": 5,
-        "y": 22
+        "y": 27
       },
       "targets": [
         {
@@ -818,7 +1191,7 @@
         "h": 4,
         "w": 4,
         "x": 10,
-        "y": 22
+        "y": 27
       },
       "targets": [
         {
@@ -885,7 +1258,7 @@
         "h": 4,
         "w": 5,
         "x": 14,
-        "y": 22
+        "y": 27
       },
       "targets": [
         {
@@ -951,7 +1324,7 @@
         "h": 4,
         "w": 5,
         "x": 19,
-        "y": 22
+        "y": 27
       },
       "targets": [
         {
@@ -1017,7 +1390,7 @@
         "h": 4,
         "w": 5,
         "x": 0,
-        "y": 26
+        "y": 31
       },
       "targets": [
         {
@@ -1077,7 +1450,7 @@
         "h": 4,
         "w": 5,
         "x": 5,
-        "y": 26
+        "y": 31
       },
       "targets": [
         {
@@ -1145,7 +1518,7 @@
         "h": 4,
         "w": 4,
         "x": 10,
-        "y": 26
+        "y": 31
       },
       "targets": [
         {
@@ -1213,7 +1586,7 @@
         "h": 4,
         "w": 5,
         "x": 14,
-        "y": 26
+        "y": 31
       },
       "targets": [
         {
@@ -1279,7 +1652,7 @@
         "h": 4,
         "w": 5,
         "x": 19,
-        "y": 26
+        "y": 31
       },
       "targets": [
         {
@@ -1337,7 +1710,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 30
+        "y": 35
       },
       "targets": [
         {
@@ -1405,7 +1778,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 30
+        "y": 35
       },
       "targets": [
         {
@@ -1462,7 +1835,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 30
+        "y": 35
       },
       "targets": [
         {
@@ -1508,21 +1881,21 @@
     },
     {
       "type": "row",
-      "id": 26,
-      "title": "Runtime de Node.js (API y servidor de Next.js)",
+      "id": 38,
+      "title": "Runtime de Node.js: API NestJS (catalogo-api)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 38
+        "y": 43
       },
       "panels": []
     },
     {
       "type": "timeseries",
-      "id": 27,
-      "title": "Retraso del event loop p99",
+      "id": 39,
+      "title": "Retraso del event loop p99 (API)",
       "description": "Si sube, el proceso está bloqueado y todas las peticiones esperan.",
       "datasource": {
         "type": "prometheus",
@@ -1532,7 +1905,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 39
+        "y": 44
       },
       "targets": [
         {
@@ -1541,14 +1914,14 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "max by (job) (nodejs_eventloop_delay_p99_seconds{job=~\"catalogo-.*\"})",
-          "legendFormat": "{{job}}",
+          "expr": "max (nodejs_eventloop_delay_p99_seconds{job=\"catalogo-api\"})",
+          "legendFormat": "API",
           "range": true
         }
       ],
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
@@ -1578,8 +1951,8 @@
     },
     {
       "type": "timeseries",
-      "id": 28,
-      "title": "Uso del event loop",
+      "id": 40,
+      "title": "Uso del event loop (API)",
       "description": "Fracción del tiempo que el event loop estuvo ocupado.",
       "datasource": {
         "type": "prometheus",
@@ -1589,7 +1962,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 39
+        "y": 44
       },
       "targets": [
         {
@@ -1598,14 +1971,14 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "max by (job) (nodejs_eventloop_utilization_ratio{job=~\"catalogo-.*\"})",
-          "legendFormat": "{{job}}",
+          "expr": "max (nodejs_eventloop_utilization_ratio{job=\"catalogo-api\"})",
+          "legendFormat": "API",
           "range": true
         }
       ],
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
@@ -1635,8 +2008,8 @@
     },
     {
       "type": "timeseries",
-      "id": 29,
-      "title": "Heap usado",
+      "id": 41,
+      "title": "Heap usado (API)",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -1646,7 +2019,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 39
+        "y": 44
       },
       "targets": [
         {
@@ -1655,14 +2028,199 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum by (job) (v8js_memory_heap_used_bytes{job=~\"catalogo-.*\"})",
-          "legendFormat": "{{job}}",
+          "expr": "sum (v8js_memory_heap_used_bytes{job=\"catalogo-api\"})",
+          "legendFormat": "API",
           "range": true
         }
       ],
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "row",
+      "id": 42,
+      "title": "Runtime de Node.js: servidor de Next.js (catalogo-web)",
+      "description": "Solo el proceso del servidor: el código del navegador no corre en este event loop.",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 52
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 43,
+      "title": "Retraso del event loop p99 (Next.js)",
+      "description": "Si sube, el proceso está bloqueado y todas las peticiones esperan.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 53
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "max (nodejs_eventloop_delay_p99_seconds{job=\"catalogo-web\"})",
+          "legendFormat": "Next.js (servidor)",
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 44,
+      "title": "Uso del event loop (Next.js)",
+      "description": "Fracción del tiempo que el event loop estuvo ocupado.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 53
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "max (nodejs_eventloop_utilization_ratio{job=\"catalogo-web\"})",
+          "legendFormat": "Next.js (servidor)",
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 45,
+      "title": "Heap usado (Next.js)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 53
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum (v8js_memory_heap_used_bytes{job=\"catalogo-web\"})",
+          "legendFormat": "Next.js (servidor)",
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
@@ -1699,7 +2257,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 47
+        "y": 61
       },
       "panels": []
     },
@@ -1716,7 +2274,7 @@
         "h": 10,
         "w": 12,
         "x": 0,
-        "y": 48
+        "y": 62
       },
       "targets": [
         {
@@ -1751,7 +2309,7 @@
         "h": 10,
         "w": 12,
         "x": 12,
-        "y": 48
+        "y": 62
       },
       "targets": [
         {
