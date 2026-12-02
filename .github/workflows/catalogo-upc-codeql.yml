@@ -1,0 +1,55 @@
+# Análisis estático de seguridad con CodeQL (OWASP A03 y A05): el código TypeScript de las dos apps y
+# los propios workflows. Va aparte del CI porque necesita permiso para publicar sus resultados.
+name: catalogo-upc-codeql
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  # Las consultas de CodeQL se actualizan: un análisis semanal encuentra lo nuevo en código que no cambió.
+  schedule:
+    - cron: "0 12 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalogo-upc-codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql-analysis:
+    name: codeql-analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Para publicar los hallazgos en la pestaña Security del repositorio.
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - name: checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Sin compilar (build-mode none): CodeQL analiza TypeScript y YAML desde el código fuente.
+      - name: init-codeql
+        id: init-codeql
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+
+      - name: analyze-codeql
+        id: analyze-codeql
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
