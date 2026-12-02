@@ -1,0 +1,4 @@
+$kind: collection
+name: "Sesión del administrador"
+description: "Inicia la sesión del admin; las carpetas siguientes la usan (HU-03, CU-02)."
+order: 2000

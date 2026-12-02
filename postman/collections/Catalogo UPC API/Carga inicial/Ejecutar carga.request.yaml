@@ -1,0 +1,10 @@
+$kind: http-request
+name: "Ejecutar la carga del CSV"
+method: POST
+url: '{{base_url}}/load'
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 200', () => pm.response.to.have.status(200));

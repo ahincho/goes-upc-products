@@ -1,0 +1,10 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/auth/me'
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 200', () => pm.response.to.have.status(200));
+      pm.test('la cookie identifica al admin', () => pm.expect(pm.response.json().role).to.eql('admin'));

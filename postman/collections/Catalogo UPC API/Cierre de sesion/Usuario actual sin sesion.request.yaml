@@ -1,0 +1,15 @@
+$kind: http-request
+name: "Usuario actual sin sesión (401)"
+method: GET
+url: '{{base_url}}/auth/me'
+order: 2000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 401', () => pm.response.to.have.status(401));
+      pm.test('usa el formato de error común', () => {
+        const b = pm.response.json();
+        pm.expect(b).to.include.keys('statusCode', 'error', 'message', 'requestId', 'path', 'timestamp');
+        pm.expect(b.message).to.eql("Falta el token de acceso");
+      });

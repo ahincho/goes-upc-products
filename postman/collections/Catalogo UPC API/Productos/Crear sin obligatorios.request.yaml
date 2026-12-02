@@ -1,0 +1,23 @@
+$kind: http-request
+name: "Crear sin obligatorios (400)"
+method: POST
+url: '{{base_url}}/products'
+order: 5000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "upcDescription": "Sin códigos"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 400', () => pm.response.to.have.status(400));
+      pm.test('indica cada campo obligatorio', () => {
+        const fields = pm.response.json().details.map((d) => d.field).sort();
+        pm.expect(fields).to.eql(['categoryCode', 'subCategoryCode', 'upcCode']);
+      });

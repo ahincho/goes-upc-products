@@ -1,0 +1,14 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/products'
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 200', () => pm.response.to.have.status(200));
+      pm.test('trae los productos con fechas UTC sin milisegundos', () => {
+        const b = pm.response.json();
+        pm.expect(b).to.be.an('array').that.is.not.empty;
+        pm.expect(b[0].dateAdded).to.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+      });

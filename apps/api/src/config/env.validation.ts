@@ -5,15 +5,19 @@
 export interface Env {
   DATABASE_URL: string;
   API_PORT: number;
-  /** Registra `POST /load` (sin token). Solo para la prueba; en producción, `false`. */
-  LOAD_ENDPOINT_ENABLED: boolean;
   /** Secreto con el que la API firma y verifica los JWT. Nunca se toma del cliente (SEC-01). */
   JWT_SECRET: string;
   /** Vida del token, por ejemplo `8h` (SEC-03). */
   JWT_EXPIRES_IN: string;
+  /**
+   * Emisor (`iss`) y audiencia (`aud`) del JWT: se escriben al firmar y se exigen al verificar.
+   * No son secretos (viajan legibles en el token), pero cambian por ambiente, así que son configuración.
+   */
+  JWT_ISSUER: string;
+  JWT_AUDIENCE: string;
   /** Único origen que puede llamar a la API desde el navegador (SEC-11). */
   CORS_ORIGIN: string;
-  /** `development` agrega el detalle técnico a las respuestas 500 (SEC-08). */
+  /** `production` marca la cookie de sesión como `Secure` (solo HTTPS). */
   NODE_ENV: 'development' | 'production' | 'test';
 }
 
@@ -26,6 +30,9 @@ export class InvalidEnvError extends Error {
     this.name = 'InvalidEnvError';
   }
 }
+
+/** Un identificador o una URL, como `catalogo-upc-api` o `https://api.ejemplo.com`. */
+const CLAIM_VALUE = /^\S+$/;
 
 function required(raw: Record<string, unknown>, name: string, problems: string[]): string | undefined {
   const value = raw[name];
@@ -50,11 +57,6 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     problems.push('API_PORT debe ser un entero entre 1 y 65535');
   }
 
-  const loadEndpoint = required(raw, 'LOAD_ENDPOINT_ENABLED', problems);
-  if (loadEndpoint !== undefined && loadEndpoint !== 'true' && loadEndpoint !== 'false') {
-    problems.push('LOAD_ENDPOINT_ENABLED debe ser true o false');
-  }
-
   const jwtSecret = required(raw, 'JWT_SECRET', problems);
   if (jwtSecret !== undefined && Buffer.byteLength(jwtSecret) < 32) {
     // Mínimo de @nestjs/authentication para HS256: un secreto corto se adivina por fuerza bruta.
@@ -64,6 +66,20 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   const jwtExpiresIn = required(raw, 'JWT_EXPIRES_IN', problems);
   if (jwtExpiresIn !== undefined && !/^\d+[smhd]$/.test(jwtExpiresIn)) {
     problems.push('JWT_EXPIRES_IN debe ser un número seguido de s, m, h o d (por ejemplo 8h)');
+  }
+
+  const jwtIssuer = required(raw, 'JWT_ISSUER', problems);
+  if (jwtIssuer !== undefined && !CLAIM_VALUE.test(jwtIssuer)) {
+    problems.push('JWT_ISSUER no puede tener espacios');
+  }
+
+  const jwtAudience = required(raw, 'JWT_AUDIENCE', problems);
+  if (jwtAudience !== undefined && !CLAIM_VALUE.test(jwtAudience)) {
+    problems.push('JWT_AUDIENCE no puede tener espacios');
+  }
+  if (jwtIssuer !== undefined && jwtIssuer === jwtAudience) {
+    // Un token emitido para otro servicio del mismo emisor no debe servir aquí.
+    problems.push('JWT_AUDIENCE debe ser distinta de JWT_ISSUER');
   }
 
   const corsOrigin = required(raw, 'CORS_ORIGIN', problems);
@@ -80,9 +96,10 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   return {
     DATABASE_URL: databaseUrl!,
     API_PORT: apiPort,
-    LOAD_ENDPOINT_ENABLED: loadEndpoint === 'true',
     JWT_SECRET: jwtSecret!,
     JWT_EXPIRES_IN: jwtExpiresIn!,
+    JWT_ISSUER: jwtIssuer!,
+    JWT_AUDIENCE: jwtAudience!,
     CORS_ORIGIN: corsOrigin!,
     NODE_ENV: nodeEnv as Env['NODE_ENV'],
   };

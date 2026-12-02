@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSession } from '@/components/session-provider';
-import { Alert, errorMessage } from '@/components/ui';
+import { Alert, button, errorMessage } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { setFlash } from '@/lib/flash';
 import {
@@ -11,7 +11,6 @@ import {
   createProduct,
   formatDate,
   listCategories,
-  listProducts,
   listSubcategories,
   updateProduct,
   type Category,
@@ -27,6 +26,22 @@ const inputClass = (invalid: boolean) =>
   `mt-1 w-full rounded-md border px-3 py-2 focus:outline-none focus:ring-1 disabled:bg-slate-100 ${
     invalid ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-300 focus:border-blue-500 focus:ring-blue-500'
   }`;
+
+function Required() {
+  return (
+    <span className="text-red-600" aria-hidden="true">
+      *
+    </span>
+  );
+}
+
+function FieldError({ id, children }: { id: string; children: string }) {
+  return (
+    <span id={id} className="mt-1 block text-red-700">
+      {children}
+    </span>
+  );
+}
 
 /** Validación del front (HU-02 CA4): no se envía nada si falta un obligatorio. La API vuelve a validar. */
 function validate(values: ProductInput): Errors {
@@ -53,12 +68,11 @@ export function ProductForm({ product }: { product?: Product }) {
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
-  const [catalog, setCatalog] = useState<Product[]>([]);
 
-  // Listas para el formulario (CA6) y catálogo completo para el aviso temprano de UPC repetido (CA5).
+  // Listas para el formulario (CA6). No se descarga el catálogo para validar el UPC (API-01): la
+  // unicidad la garantiza la API, y su 409 se muestra junto al campo.
   useEffect(() => {
     listCategories().then(setCategories, (error: unknown) => setFailure(errorMessage(error)));
-    listProducts().then(setCatalog, () => undefined);
   }, []);
 
   // Subcategorías de la categoría elegida (HU-E3). Sin categoría, la lista queda vacía y deshabilitada.
@@ -88,23 +102,11 @@ export function ProductForm({ product }: { product?: Product }) {
     setFailure(null);
     const found = validate(values);
     const upc = values.upcCode.trim();
-    // Aviso rápido con la lista ya cargada (CA5). La garantía real es el 409 de la API (API-01).
-    if (!found.upcCode && catalog.some((p) => p.upcCode === upc && p.id !== product?.id)) {
-      found.upcCode = 'El código UPC ya existe';
-    }
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
-    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    const input: ProductInput = {
-      ...values,
-      upcCode: upc,
-      upcDescription: values.upcDescription.trim(),
-      dateAdded: product?.dateAdded ?? now,
-      addedBy: product?.addedBy ?? user?.username,
-      updatedDate: now,
-      modifiedBy: user?.username,
-    };
+    // Sin campos de auditoría: los asigna la API con la hora del servidor y el usuario de la sesión (SEC-09).
+    const input: ProductInput = { ...values, upcCode: upc, upcDescription: values.upcDescription.trim() };
 
     setSaving(true);
     try {
@@ -129,12 +131,18 @@ export function ProductForm({ product }: { product?: Product }) {
     <form onSubmit={handleSubmit} noValidate className="max-w-2xl space-y-5 rounded-lg bg-white p-6 ring-1 ring-slate-200">
       {failure && <Alert flash={{ kind: 'error', message: failure }} />}
 
+      <p className="text-sm text-slate-500">
+        Los campos con <Required /> son obligatorios. La fecha y el usuario de auditoría los asigna el sistema al guardar.
+      </p>
+
       <label className="block text-sm">
         <span className="font-medium">
-          UPC <span className="text-red-600">*</span>
+          UPC <Required />
         </span>
         <input
           inputMode="numeric"
+          aria-required="true"
+          aria-describedby={errors.upcCode ? 'upcCode-error' : 'upcCode-hint'}
           maxLength={12}
           value={values.upcCode}
           onChange={(e) => change('upcCode', e.target.value)}
@@ -142,7 +150,13 @@ export function ProductForm({ product }: { product?: Product }) {
           className={`${inputClass(!!errors.upcCode)} font-mono`}
           placeholder="12 dígitos"
         />
-        {errors.upcCode && <span className="mt-1 block text-red-600">{errors.upcCode}</span>}
+        {errors.upcCode ? (
+          <FieldError id="upcCode-error">{errors.upcCode}</FieldError>
+        ) : (
+          <span id="upcCode-hint" className="mt-1 block text-slate-500">
+            Código de 12 dígitos; debe ser único en el catálogo.
+          </span>
+        )}
       </label>
 
       <label className="block text-sm">
@@ -151,20 +165,24 @@ export function ProductForm({ product }: { product?: Product }) {
           value={values.upcDescription}
           maxLength={255}
           onChange={(e) => change('upcDescription', e.target.value)}
+          aria-invalid={!!errors.upcDescription}
+          aria-describedby={errors.upcDescription ? 'upcDescription-error' : undefined}
           className={inputClass(!!errors.upcDescription)}
         />
-        {errors.upcDescription && <span className="mt-1 block text-red-600">{errors.upcDescription}</span>}
+        {errors.upcDescription && <FieldError id="upcDescription-error">{errors.upcDescription}</FieldError>}
       </label>
 
       <div className="grid gap-5 sm:grid-cols-2">
         <label className="block text-sm">
           <span className="font-medium">
-            Categoría <span className="text-red-600">*</span>
+            Categoría <Required />
           </span>
           <select
             value={values.categoryCode}
             onChange={(e) => change('categoryCode', e.target.value)}
+            aria-required="true"
             aria-invalid={!!errors.categoryCode}
+            aria-describedby={errors.categoryCode ? 'categoryCode-error' : undefined}
             className={inputClass(!!errors.categoryCode)}
           >
             <option value="">Elige una categoría</option>
@@ -174,18 +192,20 @@ export function ProductForm({ product }: { product?: Product }) {
               </option>
             ))}
           </select>
-          {errors.categoryCode && <span className="mt-1 block text-red-600">{errors.categoryCode}</span>}
+          {errors.categoryCode && <FieldError id="categoryCode-error">{errors.categoryCode}</FieldError>}
         </label>
 
         <label className="block text-sm">
           <span className="font-medium">
-            Subcategoría <span className="text-red-600">*</span>
+            Subcategoría <Required />
           </span>
           <select
             value={values.subCategoryCode}
             onChange={(e) => change('subCategoryCode', e.target.value)}
             disabled={!values.categoryCode}
+            aria-required="true"
             aria-invalid={!!errors.subCategoryCode}
+            aria-describedby={errors.subCategoryCode ? 'subCategoryCode-error' : undefined}
             className={inputClass(!!errors.subCategoryCode)}
           >
             <option value="">{values.categoryCode ? 'Elige una subcategoría' : 'Primero elige una categoría'}</option>
@@ -195,7 +215,7 @@ export function ProductForm({ product }: { product?: Product }) {
               </option>
             ))}
           </select>
-          {errors.subCategoryCode && <span className="mt-1 block text-red-600">{errors.subCategoryCode}</span>}
+          {errors.subCategoryCode && <FieldError id="subCategoryCode-error">{errors.subCategoryCode}</FieldError>}
         </label>
       </div>
 
@@ -212,10 +232,10 @@ export function ProductForm({ product }: { product?: Product }) {
       </dl>
 
       <div className="flex justify-end gap-3">
-        <button type="button" onClick={() => router.back()} className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-100">
+        <button type="button" onClick={() => router.back()} className={button.secondary}>
           Cancelar
         </button>
-        <button type="submit" disabled={saving} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60">
+        <button type="submit" disabled={saving} className={button.primary}>
           {saving ? 'Guardando…' : 'Guardar'}
         </button>
       </div>

@@ -1,5 +1,5 @@
-import { API_URL, JWT_SECRET_HEADER } from './config';
-import { clearToken, getToken } from './session';
+import { API_URL } from './config';
+import { broadcastSession } from './session';
 import { report } from './telemetry-client';
 
 export interface FieldError {
@@ -25,24 +25,19 @@ type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 interface RequestOptions {
   method?: Method;
   body?: Record<string, unknown>;
-  /** `false` para el login: no envía token ni trata el 401 como sesión vencida. */
-  auth?: boolean;
+  /**
+   * `false` para el login y para consultar la sesión: un 401 ahí es una respuesta esperada y no debe
+   * mandar al usuario al login.
+   */
+  redirectOn401?: boolean;
 }
 
 /**
- * Cliente HTTP único (ADR-12). Agrega `X-Jwt-Secret` siempre y, con sesión, el token en
- * `Authorization` y, en las escrituras, también en el campo `token` del body, como pide el PDF
- * (HU-02 CA9). Ante un 401 de una ruta protegida borra la sesión y vuelve al login.
+ * Cliente HTTP único (ADR-12). La sesión viaja sola en la cookie httpOnly (`credentials: 'include'`):
+ * el front no maneja tokens ni secretos. Ante un 401 de una ruta protegida, la sesión se dio por
+ * terminada y se vuelve al login con el motivo.
  */
-export async function apiFetch<T>(path: string, { method = 'GET', body, auth = true }: RequestOptions = {}): Promise<T> {
-  const token = auth ? getToken() : null;
-  const headers: Record<string, string> = { 'X-Jwt-Secret': JWT_SECRET_HEADER };
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  let payload = body;
-  if (token && method !== 'GET') payload = { ...(body ?? {}), token };
-  if (payload) headers['Content-Type'] = 'application/json';
-
+export async function apiFetch<T>(path: string, { method = 'GET', body, redirectOn401 = true }: RequestOptions = {}): Promise<T> {
   let response: Response;
   const startedAt = performance.now();
   // Latencia y estado de cada llamada vistos desde el navegador (ADR-07). Solo la ruta: la query
@@ -52,8 +47,9 @@ export async function apiFetch<T>(path: string, { method = 'GET', body, auth = t
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
-      headers,
-      body: payload ? JSON.stringify(payload) : undefined,
+      credentials: 'include',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
       cache: 'no-store',
     });
   } catch {
@@ -73,8 +69,8 @@ export async function apiFetch<T>(path: string, { method = 'GET', body, auth = t
       Array.isArray(data?.details) ? (data.details as FieldError[]) : [],
       typeof data?.requestId === 'string' ? data.requestId : undefined,
     );
-    if (response.status === 401 && auth) {
-      clearToken();
+    if (response.status === 401 && redirectOn401) {
+      broadcastSession({ type: 'logout', reason: message });
       window.location.replace(`/login?motivo=${encodeURIComponent(message)}`);
     }
     throw error;

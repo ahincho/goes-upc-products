@@ -1,0 +1,32 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/products'
+order: 2000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "upcCode": "{{new_upc}}",
+      "upcDescription": "Producto de prueba Postman",
+      "categoryCode": "LAC",
+      "subCategoryCode": "LAC-LEC"
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      // UPC de 12 dígitos distinto en cada ejecución.
+      pm.collectionVariables.set('new_upc', String(Math.floor(1e11 + Math.random() * 9e11)));
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 201', () => pm.response.to.have.status(201));
+      const created = pm.response.json();
+      pm.collectionVariables.set('product_id', String(created.id));
+      pm.test('la auditoría la asigna el servidor', () => {
+        pm.expect(created.addedBy).to.eql(pm.environment.get('admin_username'));
+        pm.expect(created.modifiedBy).to.eql(pm.environment.get('admin_username'));
+      });

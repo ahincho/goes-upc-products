@@ -29,11 +29,6 @@ export interface ProductInput {
   upcDescription: string;
   categoryCode: string;
   subCategoryCode: string;
-  /** El PDF pide enviarlos (HU-02 CA7); la API los ignora y pone la hora del servidor y el usuario del token. */
-  dateAdded?: string;
-  addedBy?: string;
-  updatedDate?: string;
-  modifiedBy?: string;
 }
 
 export const listProducts = () => apiFetch<Product[]>('/products');
@@ -47,8 +42,11 @@ export const listCategories = () => apiFetch<Category[]>('/categories');
 export const listSubcategories = (categoryCode: string) =>
   apiFetch<Subcategory[]>(`/categories/${encodeURIComponent(categoryCode)}/subcategories`);
 
-/** `2026-01-15T14:30:00Z` → `15/01/2026 14:30 UTC`. La API siempre entrega UTC. */
-export function formatDate(value: string): string {
+/**
+ * `2026-01-15T14:30:00Z` → `15/01/2026 14:30 UTC`. La API siempre entrega UTC. Con `zone: false`
+ * se omite el sufijo, para tablas que ya indican la zona una sola vez.
+ */
+export function formatDate(value: string, { zone = true }: { zone?: boolean } = {}): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   const text = date.toLocaleString('es-PE', {
@@ -60,7 +58,8 @@ export function formatDate(value: string): string {
     minute: '2-digit',
     hour12: false,
   });
-  return `${text} UTC`;
+  const plain = text.replace(', ', ' ');
+  return zone ? `${plain} UTC` : plain;
 }
 
 export function categoryLabel(code: string, name: string | null): string {

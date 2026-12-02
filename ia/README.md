@@ -4,7 +4,9 @@
 
 | Herramienta | Uso |
 |---|---|
-| Claude Code (app de escritorio, modelo Claude Opus 5.5) | Análisis del alcance, revisión del ADR, scaffolding del monorepo, implementación asistida |
+| Claude Code (app de escritorio, modelo Claude Opus 5.5) | Dos hilos: uno de diseño y alcance (prompt 00) y uno de desarrollo (prompt 01 en adelante). Análisis del alcance, revisión del ADR, scaffolding del monorepo, implementación asistida |
+| Skill de diseño Impeccable | Revisión y pulido del front ([prompt 09](prompts/09-pulido-del-diseno.md)) |
+| Plugin de Postman y Postman CLI 1.76.0 | Colección v3 versionada en `postman/`, su lint y su ejecución ([prompt 11](prompts/11-coleccion-de-postman.md)) |
 
 ## Cómo se usó
 
@@ -14,7 +16,29 @@
 
 Los prompts están en [`prompts/`](prompts/) y los planes generados en [`planes/`](planes/).
 
+### Orden de lectura
+
+Hay dos prompts con el número 01: el primero es el arranque del hilo de desarrollo y el segundo, su primera revisión.
+
+| # | Prompt | Tema |
+|---|---|---|
+| 00 | [Diseño y alcance](prompts/00-diseno-y-alcance.md) | Hilo de diseño: lectura del PDF y observaciones |
+| 01 | [Arranque del desarrollo](prompts/01-arranque-desarrollo.md) | Instrucciones iniciales del hilo de desarrollo |
+| 01 | [Revisión del monorepo y del ADR](prompts/01-revision-monorepo-y-adr.md) | Monorepo con pnpm y versiones |
+| 02 | [Corrección del ADR](prompts/02-correccion-adr.md) | TypeORM, Vitest y Nest 12 ESM |
+| 03 | [Secretos e historial](prompts/03-secretos-e-historial.md) | Ningún `.env` versionado |
+| 04 | [Implementación de las historias](prompts/04-implementacion-hu.md) | Historias base, analizadas una por una |
+| 05 | [Autenticación con Nest 12](prompts/05-autenticacion-nest-12.md) | `@nestjs/authentication` y `@nestjs/authorization` |
+| 06 | [Merge, salud y README](prompts/06-merge-salud-y-readme.md) | HU-E2 |
+| 07 | [Eliminar las trampas del PDF](prompts/07-eliminar-trampas-del-pdf.md) | Cookie httpOnly y sin secreto en el cliente |
+| 08 | [Actividades extra y pruebas](prompts/08-actividades-extra-y-pruebas.md) | `docs/extras/` y pruebas unitarias de HU-E1 |
+| 09 | [Pulido del diseño](prompts/09-pulido-del-diseno.md) | Búsqueda, vista móvil y accesibilidad |
+| 10 | [Emisor y audiencia del JWT](prompts/10-emisor-y-audiencia-del-jwt.md) | Configuración, no secreto; revisión de un proyecto anterior |
+| 11 | [Colección de Postman](prompts/11-coleccion-de-postman.md) | Peticiones versionadas en Git |
+
 ## Qué acepté, modifiqué y descarté
+
+Las filas marcadas como reemplazadas se conservan para mostrar cómo cambió la decisión; la vigente es la que las reemplaza.
 
 | # | Propuesta | Resultado | Por qué |
 |---|---|---|---|
@@ -27,5 +51,11 @@ Los prompts están en [`prompts/`](prompts/) y los planes generados en [`planes/
 | 7 | Correcciones al ADR | Modificada | La reescritura del ADR la hice yo; la IA solo lo alineó con TypeORM, Vitest y Nest 12 ESM ([prompt 02](prompts/02-correccion-adr.md)) |
 | 8 | Versionar el `.env` con valores de prueba, como pide el PDF §10 (la IA lo había propuesto y aplicado) | **Descartada** | Decidí no publicar nunca un `.env`, aunque sea de prueba: solo `.env.example` con valores dummy y `pnpm env:init`. Se reescribió el historial y se recreó el repositorio ([prompt 03](prompts/03-secretos-e-historial.md)) |
 | 9 | Mantener `@nestjs/jwt` y guards propios, y documentar `@nestjs/authentication` y `@nestjs/authorization` como evolución (recomendación de la IA por el plazo) | **Descartada** | Decidí adoptar los paquetes oficiales de NestJS 12. La IA resolvió los choques con el PDF: token en el body, bcrypt, secreto de 32 bytes y mensajes en español ([prompt 05](prompts/05-autenticacion-nest-12.md)) |
-| 10 | Mensaje genérico en el login (SEC-10) | **Descartada** | Elegí mensajes distintos, como pide el PDF, con límite de intentos ([prompt 04](prompts/04-implementacion-hu.md)) |
-| 11 | `/load` sin `X-Jwt-Secret` (implementación inicial de la IA) | **Modificada** | Se adoptó API-09 opción B del agente de diseño, que coincide con mi ADR-11: solo `/health` queda sin el header ([prompt 06](prompts/06-merge-salud-y-readme.md)) |
+| 10 | Mensaje genérico en el login (SEC-10) | **Descartada** | Elegí mensajes distintos, como pide el PDF, con límite de intentos ([prompt 04](prompts/04-implementacion-hu.md)). *Reemplazada por la fila 12: hoy el mensaje es genérico.* |
+| 11 | `/load` sin `X-Jwt-Secret` (implementación inicial de la IA) | **Modificada** | Se adoptó API-09 opción B del agente de diseño, que coincide con mi ADR-11: solo `/health` queda sin el header ([prompt 06](prompts/06-merge-salud-y-readme.md)). *Reemplazada por la fila 12: el header `X-Jwt-Secret` ya no existe.* |
+| 12 | Cumplir las trampas del PDF "mitigadas" (login por GET con no-store, X-Jwt-Secret comparado, token en el body, localStorage, mensajes de login distintos) | **Descartada** | Una trampa mitigada sigue siendo una trampa. Se eliminaron todas: sesión en cookie httpOnly, sin secreto en el cliente y mensaje genérico ([prompt 07](prompts/07-eliminar-trampas-del-pdf.md)) |
+| 13 | Pruebas unitarias de campos obligatorios y UPC único, que solo estaban en e2e (EXT-01, opción C) | Aceptada | HU-E1 pide pruebas unitarias; sin ellas, `pnpm test` no mostraba esas dos reglas ([prompt 08](prompts/08-actividades-extra-y-pruebas.md)) |
+| 14 | Pulir el front conservando su identidad visual, en lugar de rediseñarlo | Aceptada | A pocas horas de la entrega, un rediseño cambia todo sin sumar a la evaluación ([prompt 09](prompts/09-pulido-del-diseno.md)) |
+| 15 | Guardar el emisor y la audiencia del JWT en un secreto (mi pedido) | **Modificada** | La IA mostró que viajan legibles en cada token: son configuración, no secretos. Quedaron como variables de entorno obligatorias y validadas ([prompt 10](prompts/10-emisor-y-audiencia-del-jwt.md)) |
+| 16 | Crear la estructura de Postman con `postman init` | **Descartada** | Abre una sesión de agente en Postman, que equivale a crear una cuenta. La estructura v3 se escribió a mano y se valida con `postman collection lint` ([prompt 11](prompts/11-coleccion-de-postman.md)) |
+| 17 | Mejoras tomadas de un proyecto anterior: cabecera `Location`, archivo `.http` o colección de Postman, y Swagger | **Modificada** | Elegí solo la colección de Postman, que además prueba el contrato. El resto no se aplicó por el plazo ([prompt 10](prompts/10-emisor-y-audiencia-del-jwt.md)) |

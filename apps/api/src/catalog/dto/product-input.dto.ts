@@ -1,12 +1,14 @@
 import { Transform } from 'class-transformer';
-import { Allow, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
 
 /**
  * Body de `POST /products` y `PUT /products/:id` (reemplazo completo, API-04). UPC, categoría y
- * subcategoría son obligatorios al crear y al editar (PDF §6).
+ * subcategoría son obligatorios al crear y al editar (PDF §6). Los campos de auditoría no forman parte
+ * del body: los asigna la API con la hora del servidor y el usuario de la sesión, y si el cliente los
+ * envía se rechazan con 400 (SEC-09).
  * Con `stopAtFirstError`, class-validator evalúa los decoradores de abajo hacia arriba: el de
  * obligatorio va último para que sea el primero en reportarse.
  */
@@ -35,13 +37,4 @@ export class ProductInputDto {
   @IsNotEmpty({ message: 'subCategoryCode es obligatorio' })
   @Transform(upper)
   subCategoryCode: string;
-
-  /*
-   * Campos de auditoría que el PDF pide enviar desde el formulario (HU-02 CA7). Se aceptan para no
-   * romper ese contrato, pero se ignoran: la API pone la hora del servidor y el usuario del token (SEC-09).
-   */
-  @Allow() dateAdded?: unknown;
-  @Allow() addedBy?: unknown;
-  @Allow() updatedDate?: unknown;
-  @Allow() modifiedBy?: unknown;
 }

@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useSession } from '@/components/session-provider';
+import { button } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 
 const subscribeToNothing = () => () => undefined;
@@ -46,11 +47,15 @@ export default function LoginPage() {
     <main className="flex flex-1 items-center justify-center p-6">
       <form onSubmit={handleSubmit} noValidate className="w-full max-w-sm space-y-5 rounded-xl bg-white p-8 shadow-sm ring-1 ring-slate-200">
         <div>
-          <h1 className="text-xl font-semibold">Catálogo de Productos UPC</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Catálogo de Productos UPC</h1>
           <p className="mt-1 text-sm text-slate-500">Inicia sesión para continuar</p>
         </div>
 
-        {notice && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">{notice}</p>}
+        {notice && (
+          <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200">
+            {notice}
+          </p>
+        )}
 
         <label className="block text-sm">
           <span className="font-medium">Usuario</span>
@@ -76,7 +81,7 @@ export default function LoginPage() {
         </label>
 
         {error && (
-          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
             {error}
           </p>
         )}
@@ -84,7 +89,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+          className={`${button.primary} w-full`}
         >
           {submitting ? 'Ingresando…' : 'Iniciar sesión'}
         </button>

@@ -1,42 +1,57 @@
-import { Body, Controller, Get, Header, HttpCode, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Post, Res, UseGuards } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import type { Response } from 'express';
 import type { AuthUser } from '../common/app-request.js';
-import { AuthService, type LoginResponse } from './auth.service.js';
+import type { Env } from '../config/env.validation.js';
+import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
+import { SESSION_COOKIE, sessionCookieOptions } from './session-cookie.js';
+
+export interface SessionResponse {
+  user: AuthUser;
+  /** Segundos hasta que expira la sesión. */
+  expiresIn: number;
+}
 
 /**
- * Login y sesión. Todas las rutas exigen `X-Jwt-Secret` (JwtSecretGuard). El login es `@Public()`
- * (sin token) y tiene límite de intentos por IP: superado, responde 429.
+ * Sesión con cookie httpOnly. El token nunca aparece en el body ni en la URL: las credenciales viajan
+ * solo en el body de un POST (SEC-02) y el JWT solo en la cookie (SEC-05).
  */
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  private readonly secureCookie: boolean;
 
-  /** El que usa el front: las credenciales viajan en el body (SEC-02). */
+  constructor(
+    private readonly auth: AuthService,
+    config: ConfigService<Env, true>,
+  ) {
+    this.secureCookie = config.get('NODE_ENV', { infer: true }) === 'production';
+  }
+
+  /** Límite de intentos por IP: superado, responde 429. */
   @Post('login')
   @Public()
   @UseGuards(ThrottlerGuard)
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  loginWithBody(@Body() credentials: LoginDto): Promise<LoginResponse> {
-    return this.auth.login(credentials.username, credentials.password);
+  async login(@Body() credentials: LoginDto, @Res({ passthrough: true }) res: Response): Promise<SessionResponse> {
+    const { token, expiresIn, user } = await this.auth.login(credentials.username, credentials.password);
+    res.cookie(SESSION_COOKIE, token, sessionCookieOptions(this.secureCookie, expiresIn));
+    return { user, expiresIn };
   }
 
-  /**
-   * Contrato del PDF: credenciales en la query. Se mantiene para quien lo pruebe tal cual; la respuesta
-   * no se guarda en caché y la query no aparece en los logs ni en los errores.
-   */
-  @Get('login')
+  /** El navegador no puede borrar una cookie httpOnly: la borra la API. */
+  @Post('logout')
   @Public()
-  @UseGuards(ThrottlerGuard)
-  @Header('Cache-Control', 'no-store')
-  loginWithQuery(@Query() credentials: LoginDto): Promise<LoginResponse> {
-    return this.auth.login(credentials.username, credentials.password);
+  @HttpCode(204)
+  logout(@Res({ passthrough: true }) res: Response): void {
+    res.clearCookie(SESSION_COOKIE, sessionCookieOptions(this.secureCookie));
   }
 
-  /** El usuario del token, con el rol leído de la base. El front lo usa para validar la sesión guardada. */
+  /** El usuario de la sesión, con el rol leído de la base. El front lo usa para saber quién está conectado. */
   @Get('me')
   @Can.Anyone()
   me(@CurrentUser() user: AuthUser): AuthUser {

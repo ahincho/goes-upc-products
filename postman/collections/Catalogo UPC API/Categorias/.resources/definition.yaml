@@ -1,0 +1,4 @@
+$kind: collection
+name: "Categorías"
+description: "Consultas de solo lectura para los formularios (HU-02 CA6, CU-09)."
+order: 3000
