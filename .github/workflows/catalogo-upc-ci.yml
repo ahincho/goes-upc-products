@@ -101,6 +101,8 @@ jobs:
       JWT_ISSUER: catalogo-upc-api
       JWT_AUDIENCE: catalogo-upc-web
       CORS_ORIGIN: http://localhost:3001
+      # Obligatoria como el resto: en CI la telemetría va apagada.
+      OTEL_SDK_DISABLED: "true"
       NODE_ENV: test
     steps:
       - name: checkout
@@ -157,6 +159,8 @@ jobs:
       JWT_ISSUER: catalogo-upc-api
       JWT_AUDIENCE: catalogo-upc-web
       CORS_ORIGIN: http://localhost:3001
+      # Obligatoria como el resto: en CI la telemetría va apagada.
+      OTEL_SDK_DISABLED: "true"
       NODE_ENV: production
     steps:
       - name: checkout
