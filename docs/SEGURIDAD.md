@@ -192,3 +192,4 @@ El editable está en [`diagramas/flujo-devsecops-y-agente.excalidraw`](diagramas
 - Un hallazgo **aceptado** lleva el motivo. Si el motivo deja de valer (por ejemplo, el proyecto se despliega), vuelve a **abierto**.
 - `pnpm audit` corre en cada PR y cada lunes, y CodeQL cada miércoles. Una alerta nueva de cualquiera de los dos se agrega aquí si no se resuelve en el mismo PR.
 - Si cambian los workflows, el ruleset o un control, se actualiza el diagrama del flujo DevSecOps.
+- Un PR que solo cambia `docs/`, `ia/` o archivos `.md` salta los controles de código: el job `detect-changes` lo decide con `scripts/ci/detect-code-changes.sh` y los 6 checks obligatorios salen aprobados sin correr. Cualquier otro archivo, o una falla de la detección, corre todos ([PR #37](https://github.com/ahincho/goes-upc-products/pull/37)).
