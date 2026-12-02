@@ -1,3 +1,5 @@
+import { PUBLIC_SEED_PASSWORDS } from '../import/seed.js';
+
 /**
  * Variables de entorno de la API. Todas son obligatorias y no tienen valor por defecto:
  * un default escondería una variable que nadie configuró. Se crean con `pnpm env:init`.
@@ -19,6 +21,12 @@ export interface Env {
   CORS_ORIGIN: string;
   /** `production` marca la cookie de sesión como `Secure` (solo HTTPS). */
   NODE_ENV: 'development' | 'production' | 'test';
+  /**
+   * Contraseñas con las que la carga crea los usuarios semilla (SEG-09). En desarrollo pueden ser las
+   * del enunciado; en producción no, porque serían credenciales por defecto conocidas por cualquiera.
+   */
+  SEED_ADMIN_PASSWORD: string;
+  SEED_MANAGER_PASSWORD: string;
 }
 
 export class InvalidEnvError extends Error {
@@ -30,6 +38,9 @@ export class InvalidEnvError extends Error {
     this.name = 'InvalidEnvError';
   }
 }
+
+/** Largo mínimo de una contraseña semilla: las del enunciado tienen 9 y 11 caracteres. */
+const SEED_PASSWORD_MIN_LENGTH = 8;
 
 /** Un identificador o una URL, como `catalogo-upc-api` o `https://api.ejemplo.com`. */
 const CLAIM_VALUE = /^\S+$/;
@@ -92,6 +103,9 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     problems.push('NODE_ENV debe ser development, production o test');
   }
 
+  const seedAdminPassword = seedPassword(raw, 'SEED_ADMIN_PASSWORD', nodeEnv, problems);
+  const seedManagerPassword = seedPassword(raw, 'SEED_MANAGER_PASSWORD', nodeEnv, problems);
+
   if (problems.length > 0) throw new InvalidEnvError(problems);
   return {
     DATABASE_URL: databaseUrl!,
@@ -102,5 +116,24 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     JWT_AUDIENCE: jwtAudience!,
     CORS_ORIGIN: corsOrigin!,
     NODE_ENV: nodeEnv as Env['NODE_ENV'],
+    SEED_ADMIN_PASSWORD: seedAdminPassword!,
+    SEED_MANAGER_PASSWORD: seedManagerPassword!,
   };
+}
+
+/**
+ * Contraseña de un usuario semilla. Con `NODE_ENV=production` se rechazan las del enunciado: están
+ * publicadas, así que un despliegue con ellas tendría un administrador que cualquiera puede usar.
+ * El mensaje nunca repite el valor.
+ */
+function seedPassword(raw: Record<string, unknown>, name: string, nodeEnv: string | undefined, problems: string[]): string | undefined {
+  const value = required(raw, name, problems);
+  if (value === undefined) return undefined;
+  if (value.length < SEED_PASSWORD_MIN_LENGTH) {
+    problems.push(`${name} debe tener al menos ${SEED_PASSWORD_MIN_LENGTH} caracteres`);
+  }
+  if (nodeEnv === 'production' && PUBLIC_SEED_PASSWORDS.includes(value)) {
+    problems.push(`${name} no puede ser una contraseña pública del enunciado con NODE_ENV=production`);
+  }
+  return value;
 }
