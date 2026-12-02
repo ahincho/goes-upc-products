@@ -2,11 +2,15 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import type { Env } from '../config/env.validation.js';
 import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { CookieJwtAuth } from './cookie-jwt.provider.js';
+import { RevokedToken } from './revoked-token.entity.js';
+import { RevokedTokensService } from './revoked-tokens.service.js';
+import { SessionTokenVerifier } from './session-token.verifier.js';
 
 /** Intentos de login permitidos por IP en una ventana de un minuto. */
 export const LOGIN_ATTEMPTS_PER_MINUTE = 10;
@@ -14,6 +18,7 @@ export const LOGIN_ATTEMPTS_PER_MINUTE = 10;
 @Module({
   imports: [
     UsersModule,
+    TypeOrmModule.forFeature([RevokedToken]),
     // Registra AuthenticationGuard como guard global: toda ruta exige sesión salvo @Public() (401).
     AuthenticationModule.forRootAsync({
       inject: [ConfigService],
@@ -36,6 +41,6 @@ export const LOGIN_ATTEMPTS_PER_MINUTE = 10;
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, CookieJwtAuth],
+  providers: [AuthService, CookieJwtAuth, SessionTokenVerifier, RevokedTokensService],
 })
 export class AuthModule {}

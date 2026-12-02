@@ -1,14 +1,14 @@
-import { Body, Controller, Get, Header, HttpCode, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import type { AuthUser } from '../common/app-request.js';
 import type { Env } from '../config/env.validation.js';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
-import { SESSION_COOKIE, sessionCookieOptions } from './session-cookie.js';
+import { readCookie, SESSION_COOKIE, sessionCookieOptions } from './session-cookie.js';
 
 export interface SessionResponse {
   user: AuthUser;
@@ -43,12 +43,17 @@ export class AuthController {
     return { user, expiresIn };
   }
 
-  /** El navegador no puede borrar una cookie httpOnly: la borra la API. */
+  /**
+   * El navegador no puede borrar una cookie httpOnly: la borra la API. Además revoca el token, para
+   * que una copia de la cookie deje de servir antes de su expiración (OWASP A07). La cookie se borra
+   * primero: si la revocación fallara, el navegador igual queda sin sesión y la API responde 500.
+   */
   @Post('logout')
   @Public()
   @HttpCode(204)
-  logout(@Res({ passthrough: true }) res: Response): void {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     res.clearCookie(SESSION_COOKIE, sessionCookieOptions(this.secureCookie));
+    await this.auth.logout(readCookie(req.header('cookie'), SESSION_COOKIE));
   }
 
   /** El usuario de la sesión, con el rol leído de la base. El front lo usa para saber quién está conectado. */

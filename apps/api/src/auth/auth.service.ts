@@ -1,8 +1,10 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { TokenService } from '@nestjs/authentication';
+import { JwtError, TokenService, type JwtClaims } from '@nestjs/authentication';
 import bcrypt from 'bcryptjs';
 import type { AuthUser } from '../common/app-request.js';
 import { UsersService } from '../users/users.service.js';
+import { RevokedTokensService } from './revoked-tokens.service.js';
+import { SessionTokenVerifier } from './session-token.verifier.js';
 import './auth-types.js';
 
 export const INVALID_CREDENTIALS = 'Usuario o contraseña incorrectos';
@@ -22,7 +24,28 @@ export class AuthService {
   constructor(
     private readonly users: UsersService,
     private readonly tokens: TokenService,
+    private readonly sessionTokens: SessionTokenVerifier,
+    private readonly revokedTokens: RevokedTokensService,
   ) {}
+
+  /**
+   * Cierra la sesión del token: lo revoca hasta su expiración, así que una copia de la cookie deja de
+   * servir (OWASP A07). Solo esa sesión: las de otros navegadores con el mismo usuario siguen.
+   * Un token ausente, vencido o inválido no tiene nada que revocar: el cierre igual borra la cookie.
+   */
+  async logout(token: string | undefined): Promise<void> {
+    if (!token) return;
+    let claims: JwtClaims;
+    try {
+      claims = await this.sessionTokens.verify(token);
+    } catch (error) {
+      if (error instanceof JwtError) return;
+      throw error;
+    }
+    const userId = Number(claims.sub);
+    if (!claims.jti || claims.exp === undefined || !Number.isInteger(userId)) return;
+    await this.revokedTokens.revoke(claims.jti, userId, new Date(claims.exp * 1000));
+  }
 
   /**
    * Compara la contraseña con su hash bcrypt (HU-01 CA6) y emite el JWT con `TokenService`.

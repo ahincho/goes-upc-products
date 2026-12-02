@@ -3,6 +3,7 @@ import { Catch, HttpException, HttpStatus, Logger, type ArgumentsHost, type Exce
 import type { Response } from 'express';
 import { AuthenticationError } from '@nestjs/authentication';
 import { EntityNotFoundError, QueryFailedError } from 'typeorm';
+import { SESSION_REVOKED } from '../auth/cookie-jwt.provider.js';
 import type { AppRequest } from './app-request.js';
 import { formatUtc } from './utc-date.js';
 
@@ -29,6 +30,7 @@ export interface ErrorResponse {
  */
 function translateAuthMessage(status: number, message: string, errorCode: string | undefined, cause: unknown): string {
   if (status === 401 && errorCode === 'missing_credentials') return 'Falta el token de acceso';
+  if (status === 401 && errorCode === SESSION_REVOKED) return 'La sesión se cerró; inicia sesión de nuevo';
   if (status === 401 && (errorCode || cause instanceof AuthenticationError)) {
     return /expired/i.test(message) ? 'La sesión expiró; inicia sesión de nuevo' : 'El token no es válido';
   }
