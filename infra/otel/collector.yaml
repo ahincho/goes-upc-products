@@ -11,6 +11,11 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
 
+extensions:
+  # GET /: 200 cuando las pipelines están listas. Publicado en 127.0.0.1:13133 por el compose.
+  health_check:
+    endpoint: 0.0.0.0:13133
+
 processors:
   # Protege al collector de un pico: con poca memoria descarta antes que caerse.
   memory_limiter:
@@ -27,6 +32,7 @@ exporters:
       insecure: true
 
 service:
+  extensions: [health_check]
   pipelines:
     traces:
       receivers: [otlp]

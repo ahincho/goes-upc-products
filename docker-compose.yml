@@ -108,18 +108,24 @@ services:
   # Loki (logs) y Prometheus (métricas). Opcional, solo para desarrollo y la demo:
   #   docker compose --profile observability up -d
   # y en el .env: OTEL_SDK_DISABLED=false. Grafana queda en http://localhost:3300.
+  # Los puertos se publican solo en 127.0.0.1, como el resto: nada de esto se ve desde la red.
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.162.0
     container_name: prueba-upc-otel-collector
     profiles: ["observability"]
+    restart: unless-stopped
     command: ["--config=/etc/otelcol-contrib/collector.yaml"]
     volumes:
       - ./infra/otel/collector.yaml:/etc/otelcol-contrib/collector.yaml:ro
     ports:
       # OTLP/HTTP, el único transporte que usa la API.
-      - "4318:4318"
+      - "127.0.0.1:4318:4318"
+      # Extensión health_check: 200 si el collector está listo. La imagen no trae shell ni
+      # cliente HTTP, así que Docker no puede revisarlo desde dentro; se consulta desde fuera.
+      - "127.0.0.1:13133:13133"
     depends_on:
-      - lgtm
+      lgtm:
+        condition: service_healthy
     logging:
       driver: json-file
       options:
@@ -130,10 +136,26 @@ services:
     image: grafana/otel-lgtm:0.35.0
     container_name: prueba-upc-lgtm
     profiles: ["observability"]
+    restart: unless-stopped
+    # La contraseña del admin es obligatoria: sin ella Grafana no arranca. Se valida aquí y no con
+    # ${VAR:?} porque eso rompería cualquier comando del compose, también el de la base sola.
+    entrypoint:
+      - sh
+      - -c
+      - '[ -n "$$GF_SECURITY_ADMIN_PASSWORD" ] || { echo "Falta GRAFANA_ADMIN_PASSWORD en el .env (pnpm env:init lo crea desde .env.example)" >&2; exit 1; }; exec /otel-lgtm/run-all.sh'
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      # Solo se aplica cuando Grafana crea el usuario, en el primer arranque con el volumen vacío.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      # Sin sesión se ven los dashboards, pero no se edita nada: la imagen trae el anónimo como Admin.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
     ports:
       # Grafana. El 3000 y el 3001 son de la API y del front.
-      - "3300:3000"
+      - "127.0.0.1:3300:3000"
     volumes:
+      # Métricas, logs, trazas y la base de Grafana: sobreviven a recrear el contenedor.
+      - lgtm-data:/data
       # Dashboard "Catálogo de Productos UPC", cargado al arrancar (infra/grafana).
       - ./infra/grafana/provisioning/catalogo.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/catalogo.yaml:ro
       - ./infra/grafana/dashboards:/otel-lgtm/catalogo-dashboards:ro
@@ -145,3 +167,4 @@ services:
 
 volumes:
   pgdata:
+  lgtm-data:
