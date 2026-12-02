@@ -11,14 +11,16 @@ Aplicación full-stack para administrar un catálogo de productos identificados 
 ## Requisitos
 
 - Node.js 22 LTS o superior (ver `.nvmrc`)
-- pnpm 12: `corepack enable` lo activa a partir del campo `packageManager` del `package.json`
+- pnpm 12.15.0, la versión fijada en el campo `packageManager` del `package.json`:
+  - Node 22 a 24: `corepack enable` lo activa.
+  - Node 25 o superior: corepack ya no viene con Node; se instala con `npm install -g pnpm@12.15.0`.
 - Docker con Compose v2
 - Puertos libres: 5432 (PostgreSQL), 3000 (API), 3001 (front), 8080 (Adminer, opcional)
 
 ## Levantar el proyecto
 
 ```bash
-corepack enable
+corepack enable   # Node 22 a 24; en Node 25 o superior: npm install -g pnpm@12.15.0
 pnpm install
 pnpm env:init     # crea .env y apps/web/.env desde los .env.example (no pisa los existentes)
 pnpm db:up        # PostgreSQL 16; espera a que esté healthy
