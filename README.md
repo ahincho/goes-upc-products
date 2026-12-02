@@ -8,6 +8,47 @@ Aplicación full-stack para administrar un catálogo de productos identificados 
 | Front | Next.js 16 (App Router), React 19, Tailwind | 3001 |
 | Base de datos | PostgreSQL 16 (el `docker-compose.yml` entregado, extendido) | 5432 |
 
+## Arquitectura
+
+```mermaid
+flowchart LR
+  subgraph local["Máquina local"]
+    nav["Navegador"]
+    web["Front Next.js 16<br/>:3001"]
+    api["API NestJS 12<br/>:3000"]
+    db[("PostgreSQL 16<br/>:5432")]
+    csv["data/productos.csv"]
+    nav -->|"páginas"| web
+    nav -->|"REST con cookie httpOnly"| api
+    api -->|"TypeORM y migraciones"| db
+    csv -->|"pnpm load o POST /load"| api
+    subgraph obs["Perfil observability (opcional)"]
+      col["OTel Collector<br/>:4318"]
+      lgtm["Grafana: Tempo, Loki y Prometheus<br/>:3300"]
+      mail["Mailpit<br/>:8025"]
+      col --> lgtm
+      lgtm -->|"alertas por correo"| mail
+    end
+    nav -.->|"Web Vitals y trazas"| web
+    web -.->|"OTLP"| col
+    api -.->|"OTLP: trazas, métricas y logs"| col
+  end
+  subgraph gh["GitHub"]
+    pr["Pull request"]
+    ci["CI: lint, pruebas, e2e,<br/>imagen de la API y auditoría"]
+    codeql["CodeQL"]
+    dep["Dependabot"]
+    main["main protegida<br/>por un ruleset"]
+    dep --> pr
+    pr --> ci --> main
+    pr --> codeql --> main
+  end
+```
+
+- **Aplicación:** el navegador carga el front y llama a la API directamente, con la sesión en una cookie httpOnly. La API es la única que habla con PostgreSQL.
+- **Observabilidad:** la API y el servidor de Next.js exportan por OpenTelemetry a un collector. El navegador envía sus métricas al servidor del front, nunca al collector.
+- **GitHub:** cada pull request pasa por el CI y por CodeQL antes de entrar a `main`. No hay despliegue: el proyecto se evalúa en local.
+
 ## Requisitos
 
 - Node.js 22 LTS o superior (ver `.nvmrc`)
@@ -19,9 +60,17 @@ Aplicación full-stack para administrar un catálogo de productos identificados 
 
 ## Levantar el proyecto
 
+Con un solo comando, después de instalar las dependencias:
+
 ```bash
 corepack enable   # Node 22 a 24; en Node 25 o superior: npm install -g pnpm@12.15.0
 pnpm install
+pnpm start        # crea los .env, levanta PostgreSQL, migra, carga el CSV y arranca la API y el front
+```
+
+`pnpm start` ejecuta en orden los pasos de abajo y se puede repetir: no pisa un `.env` existente ni duplica productos. Para correrlos uno por uno:
+
+```bash
 pnpm env:init     # crea .env y apps/web/.env desde los .env.example (no pisa los existentes)
 pnpm db:up        # PostgreSQL 16; espera a que esté healthy
 pnpm db:migrate   # crea las tablas con las migraciones de TypeORM
@@ -32,6 +81,20 @@ pnpm dev          # API en http://localhost:3000 y front en http://localhost:300
 Abrir http://localhost:3001 e iniciar sesión con una de las cuentas de prueba.
 
 Los archivos `.env` **no se versionan**: el repositorio solo incluye `.env.example` y `apps/web/.env.example`, con valores dummy que sirven tal cual en local. El PDF pide incluir el `.env`; se reemplazó por `pnpm env:init` para no publicar secretos (SEC-12).
+
+### Variables de entorno
+
+`pnpm env:init` crea `.env` y `apps/web/.env` con valores que funcionan en local sin tocar nada. Todas las variables son obligatorias y la API las valida al arrancar: si falta una, no arranca y dice cuál. Solo hay que editarlas en estos casos:
+
+| Para | Variables | Qué hacer |
+|---|---|---|
+| Desarrollo local (`pnpm start`) | Todas | Nada: sirven los valores del `.env.example` |
+| Cambiar puertos | `API_PORT`, `POSTGRES_PORT`, `DATABASE_URL`, `CORS_ORIGIN` y `NEXT_PUBLIC_API_URL` | Mantenerlas coherentes entre sí |
+| API en Docker (`--profile app`) | `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD` | Poner valores propios: corre con `NODE_ENV=production` y rechaza las contraseñas del enunciado |
+| Observabilidad | `OTEL_SDK_DISABLED` en los dos `.env` y `GRAFANA_ADMIN_PASSWORD` | `false` para exportar; una contraseña propia para Grafana |
+| Alertas con un SMTP real | `ALERT_EMAIL_TO` y `SMTP_*` | Ver [Alertas por correo](#alertas-por-correo); en local van a Mailpit |
+
+Si ya tenías un `.env` de una versión anterior, compáralo con `.env.example` y agrega las variables que falten, por ejemplo `TRUST_PROXY` y `SEED_*`.
 
 ## Credenciales de prueba
 
@@ -244,10 +307,22 @@ El correo se configura con estas variables del `.env`. Todas, menos las de usuar
 
 Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*`, `GRAFANA_ADMIN_PASSWORD`, `ALERT_EMAIL_TO` y `SMTP_*` de su `.env.example`. `OTEL_SDK_DISABLED` es obligatoria: sin ella, la API o el front no arrancan.
 
+## Frentes de trabajo
+
+El proyecto se trabajó en cuatro frentes, cada uno con su evidencia en el repositorio:
+
+| Frente | Qué se hizo | Dónde verlo |
+|---|---|---|
+| Desarrollo | Carga del CSV con reglas y resumen, API REST con sesión en cookie y roles, front con login, listado, detalle y formulario, pruebas unitarias y e2e, y la colección de Postman | `apps/`, [requerimientos](docs/requerimientos/README.md), [observaciones](docs/observaciones/README.md) y [ADR](docs/ADR.md) |
+| Uso de IA | Trabajo con Claude Code en sesiones paralelas por frente, con reglas, hooks y skills que piden confirmación antes de cada push, PR o merge; cada prompt y plan queda registrado con lo que se aceptó, modificó o descartó | [`ia/`](ia/README.md) y el [diagrama del flujo](docs/diagramas/flujo-devsecops-y-agente.png) |
+| DevSecOps | CI con lint, pruebas, e2e, imagen de la API y auditoría de dependencias; CodeQL; Dependabot; ruleset en `main`; revisión de seguridad con sus hallazgos y el PR que resolvió cada uno | [`docs/SEGURIDAD.md`](docs/SEGURIDAD.md) y [`.github/workflows/`](.github/workflows) |
+| Observabilidad | Logs JSON, trazas y métricas con OpenTelemetry, dashboard de Grafana con la API, el front y los eventos de seguridad, y alertas por correo | [Observabilidad](#observabilidad-opcional) e [`infra/`](infra) |
+
 ## Scripts
 
 | Comando | Qué hace |
 |---|---|
+| `pnpm start` | Prepara todo y arranca: `env:init`, `db:up`, `db:migrate`, `load` y `dev` |
 | `pnpm env:init` | Crea los `.env` locales desde los `.env.example` (no pisa los existentes) |
 | `pnpm db:up` / `pnpm db:down` / `pnpm db:reset` | Levanta, detiene o borra la base de datos |
 | `pnpm db:migrate` / `pnpm db:migrate:revert` | Aplica las migraciones pendientes o revierte la última |

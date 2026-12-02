@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "start": "pnpm env:init && pnpm db:up && pnpm db:migrate && pnpm load && pnpm dev",
     "env:init": "node scripts/env-init.mjs",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
