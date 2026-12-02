@@ -174,8 +174,17 @@ Lo que se revisó y está bien, para no volver a revisarlo sin motivo:
 | A10 | Un error inesperado responde un mensaje genérico con `requestId`, sin SQL ni stack | `common/all-exceptions.filter.ts` |
 | A03 | Escaneo de secretos con protección al hacer push activo en el repositorio | Configuración de GitHub |
 
+## Flujo DevSecOps
+
+![Flujo DevSecOps y agente](diagramas/flujo-devsecops-y-agente.png)
+
+Arriba, cómo entra un cambio a `main`: el escaneo de secretos al hacer push, los 6 checks obligatorios del ruleset `main-required-checks` y las corridas semanales. Abajo, cómo trabaja el asistente de IA dentro de esos controles: qué permisos y hooks lo frenan, qué revisa antes de proponer un push o un PR y qué decide la persona. La configuración del asistente (`CLAUDE.md` y `.claude/`) es local y no se versiona; el uso de IA en la prueba se documenta en [`ia/`](../ia/).
+
+El editable está en [`diagramas/flujo-devsecops-y-agente.excalidraw`](diagramas/flujo-devsecops-y-agente.excalidraw).
+
 ## Cómo se mantiene
 
 - Al resolver un hallazgo, cambiar su estado y anotar el PR. Si el arreglo agrega una prueba, mencionarla: es lo que impide que vuelva.
 - Un hallazgo **aceptado** lleva el motivo. Si el motivo deja de valer (por ejemplo, el proyecto se despliega), vuelve a **abierto**.
 - `pnpm audit` corre en cada PR y cada lunes, y CodeQL cada miércoles. Una alerta nueva de cualquiera de los dos se agrega aquí si no se resuelve en el mismo PR.
+- Si cambian los workflows, el ruleset o un control, se actualiza el diagrama del flujo DevSecOps.
