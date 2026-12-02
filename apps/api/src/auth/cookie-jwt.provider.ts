@@ -11,7 +11,6 @@ import {
 import type { AuthUser } from '../common/app-request.js';
 import type { Env } from '../config/env.validation.js';
 import { UsersService } from '../users/users.service.js';
-import { TOKEN_AUDIENCE, TOKEN_ISSUER } from './auth-types.js';
 import { readCookie, SESSION_COOKIE } from './session-cookie.js';
 
 /**
@@ -33,8 +32,8 @@ export class CookieJwtAuth extends AuthenticationProvider<AuthUser, JwtClaims> {
     this.verifier = new JwtVerifier({
       key: config.get('JWT_SECRET', { infer: true }),
       algorithms: ['HS256'],
-      issuer: TOKEN_ISSUER,
-      audience: TOKEN_AUDIENCE,
+      issuer: config.get('JWT_ISSUER', { infer: true }),
+      audience: config.get('JWT_AUDIENCE', { infer: true }),
     });
     registry.registerProvider(this);
   }

@@ -5,6 +5,8 @@ const valid = {
   API_PORT: '3000',
   JWT_SECRET: 'cambia-este-secreto-de-al-menos-32-bytes',
   JWT_EXPIRES_IN: '8h',
+  JWT_ISSUER: 'catalogo-upc-api',
+  JWT_AUDIENCE: 'catalogo-upc-web',
   CORS_ORIGIN: 'http://localhost:3001',
   NODE_ENV: 'development',
 };
@@ -24,6 +26,8 @@ describe('validateEnv', () => {
         'API_PORT es obligatoria',
         'JWT_SECRET es obligatoria',
         'JWT_EXPIRES_IN es obligatoria',
+        'JWT_ISSUER es obligatoria',
+        'JWT_AUDIENCE es obligatoria',
         'CORS_ORIGIN es obligatoria',
         'NODE_ENV es obligatoria',
       ]);
@@ -41,6 +45,16 @@ describe('validateEnv', () => {
   it('rejects a short JWT secret and a malformed expiration', () => {
     expect(() => validateEnv({ ...valid, JWT_SECRET: 'corto' })).toThrow(/32 bytes/);
     expect(() => validateEnv({ ...valid, JWT_EXPIRES_IN: 'nunca' })).toThrow(/JWT_EXPIRES_IN/);
+  });
+
+  it('reads the JWT issuer and audience from the environment', () => {
+    expect(validateEnv(valid)).toMatchObject({ JWT_ISSUER: 'catalogo-upc-api', JWT_AUDIENCE: 'catalogo-upc-web' });
+  });
+
+  it('rejects an issuer or audience with spaces, and an audience equal to the issuer', () => {
+    expect(() => validateEnv({ ...valid, JWT_ISSUER: 'catalogo upc' })).toThrow(/JWT_ISSUER no puede tener espacios/);
+    expect(() => validateEnv({ ...valid, JWT_AUDIENCE: 'catalogo web' })).toThrow(/JWT_AUDIENCE no puede tener espacios/);
+    expect(() => validateEnv({ ...valid, JWT_AUDIENCE: valid.JWT_ISSUER })).toThrow(/distinta de JWT_ISSUER/);
   });
 
   it.each(['0', '70000', '30.5', 'abc'])('rejects port %s', (port) => {

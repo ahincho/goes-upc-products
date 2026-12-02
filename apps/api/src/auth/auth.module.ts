@@ -6,7 +6,6 @@ import type { Env } from '../config/env.validation.js';
 import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
-import { TOKEN_AUDIENCE, TOKEN_ISSUER } from './auth-types.js';
 import { CookieJwtAuth } from './cookie-jwt.provider.js';
 
 /** Intentos de login permitidos por IP en una ventana de un minuto. */
@@ -22,8 +21,8 @@ export const LOGIN_ATTEMPTS_PER_MINUTE = 10;
         accessToken: {
           key: config.get('JWT_SECRET', { infer: true }),
           alg: 'HS256' as const,
-          issuer: TOKEN_ISSUER,
-          audience: TOKEN_AUDIENCE,
+          issuer: config.get('JWT_ISSUER', { infer: true }),
+          audience: config.get('JWT_AUDIENCE', { infer: true }),
           // validateEnv ya garantizó la forma <número><s|m|h|d>.
           ttl: config.get('JWT_EXPIRES_IN', { infer: true }) as `${number}${'s' | 'm' | 'h' | 'd'}`,
         },
