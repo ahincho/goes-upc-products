@@ -98,7 +98,7 @@ Un solo repositorio con **pnpm workspaces** (pnpm es el gestor de paquetes), sin
 ```
 
 - `take-home/` se conserva como el paquete original sin modificar y **se excluye con `.gitignore`** (contiene el PDF de la prueba, que no debe publicarse).
-- **pnpm 12** fijado con `"packageManager": "pnpm@12.15.0"`; el evaluador lo activa con `corepack enable` (Node 22 todavía incluye corepack).
+- **pnpm 12** fijado con `"packageManager": "pnpm@12.15.0"`; el evaluador lo activa con `corepack enable` (Node 22 todavía incluye corepack). Desde Node 25, corepack ya no viene con Node: el README indica instalar pnpm con `npm install -g pnpm@12.15.0`.
 - pnpm 10+ bloquea los scripts de instalación de las dependencias: los permitidos o ignorados se declaran en `allowBuilds` del `pnpm-workspace.yaml` raíz (pnpm solo lee ese archivo en la raíz). Se prefieren dependencias sin compilación nativa (por ejemplo `bcryptjs` en lugar de `bcrypt`).
 - `.gitattributes` con `eol=lf`: evita que `core.autocrlf` convierta el CSV y el código a CRLF en Windows.
 - Next.js solo lee el `.env` de su propia carpeta, así que `apps/web/.env` contiene las variables del front y el `.env` de la raíz las de la base de datos y la API. Ninguno se versiona: se crean con `pnpm env:init` desde sus `.env.example` (valores dummy); ver SEC-12.

@@ -1,7 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Application } from 'express';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 import { requestIdMiddleware } from './common/request-id.middleware.js';
+import { securityHeaders } from './common/security-headers.middleware.js';
 import { createValidationPipe } from './common/validation.pipe.js';
 import type { Env } from './config/env.validation.js';
 
@@ -9,6 +11,9 @@ import type { Env } from './config/env.validation.js';
 export function configureApp(app: INestApplication): void {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
 
+  // Express anuncia `X-Powered-By: Express`: no se le da al atacante la pila exacta (OWASP A02).
+  (app.getHttpAdapter().getInstance() as Application).disable('x-powered-by');
+  app.use(securityHeaders({ hsts: config.get('NODE_ENV', { infer: true }) === 'production' }));
   app.use(requestIdMiddleware);
   // Solo el origen del front (SEC-11), con credenciales para que el navegador envíe la cookie de sesión.
   app.enableCors({

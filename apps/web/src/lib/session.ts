@@ -9,7 +9,29 @@ export interface SessionUser {
   role: Role;
 }
 
-type SessionMessage = { type: 'login' } | { type: 'logout'; reason?: string };
+type SessionMessage = { type: 'login' } | { type: 'logout'; reason?: LogoutReason };
+
+/**
+ * Por qué terminó la sesión. La URL del login lleva solo este código (`/login?motivo=expired`), nunca
+ * un texto: un enlace manipulado como `/login?motivo=Tu cuenta fue bloqueada, llama al…` mostraría el
+ * mensaje del atacante en la pantalla de la app (inyección de contenido, OWASP A05).
+ */
+export type LogoutReason = 'expired' | 'invalid';
+
+const LOGOUT_NOTICES: Record<LogoutReason, string> = {
+  expired: 'La sesión expiró; inicia sesión de nuevo',
+  invalid: 'Tu sesión ya no es válida; inicia sesión de nuevo',
+};
+
+/** El código para un 401 de la API, según su mensaje (`La sesión expiró…` o cualquier otro). */
+export function logoutReasonFor(apiMessage: string): LogoutReason {
+  return /expir/i.test(apiMessage) ? 'expired' : 'invalid';
+}
+
+/** El aviso fijo para un código de la URL; un valor desconocido no muestra nada. */
+export function logoutNotice(code: string | null): string | null {
+  return code !== null && Object.hasOwn(LOGOUT_NOTICES, code) ? LOGOUT_NOTICES[code as LogoutReason] : null;
+}
 
 const CHANNEL = 'catalogo-upc-session';
 
