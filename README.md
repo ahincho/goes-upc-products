@@ -77,7 +77,8 @@ En Postman o Insomnia basta con hacer el `POST /auth/login`: la cookie se reenv�
 | `GET` | `/categories` | Sí | admin, manager | Categorías |
 | `GET` | `/categories/:categoryCode/subcategories` | Sí | admin, manager | Subcategorías de una categoría |
 | `POST` | `/load` | Sí | admin | Vuelve a ejecutar la carga y devuelve el resumen |
-| `GET` | `/health` | No | — | Estado de la API y de la base (200 o 503) |
+| `GET` | `/health`, `/health/ready` | No | — | Readiness: base y collector. `UP`, `DEGRADED` (200) o `DOWN` (503) |
+| `GET` | `/health/live` | No | — | Liveness del proceso: healthcheck del contenedor |
 
 - **Sin sesión:** 401. **Rol insuficiente:** 403.
 - **Producto:** `{ id, upcCode, upcDescription, categoryCode, categoryName, subCategoryCode, dateAdded, updatedDate, addedBy, modifiedBy }`. El body de alta y edición es `{ upcCode, upcDescription?, categoryCode, subCategoryCode }`; los campos de auditoría los asigna la API y, si el cliente los envía, responde 400.
@@ -155,16 +156,46 @@ postman collection lint "postman/collections/Catalogo UPC API"   # valida los YA
 
 ## Salud y Docker (HU-E2)
 
-`GET /health` informa el estado de la API y de la conexión a PostgreSQL. La API también corre como servicio del `docker-compose.yml`, con ese endpoint como healthcheck. Está en un perfil, así que `docker compose up -d` sigue levantando solo la base:
+La salud tiene dos sondas con tres estados ([ADR-08](docs/ADR.md#adr-08--monitoreo)):
+
+- **`/health/live`** dice si el proceso está vivo. Es el healthcheck del contenedor.
+- **`/health/ready`** (y `/health`) dice si la API puede atender:
+  - `UP` (200): todo responde.
+  - `DEGRADED` (200): cayó el collector de telemetría, y la API sigue atendiendo.
+  - `DOWN` (503): no responde PostgreSQL.
+
+La API también corre como servicio del `docker-compose.yml`. Está en un perfil, así que `docker compose up -d` sigue levantando solo la base:
 
 ```bash
 pnpm env:init
-docker compose --profile app up -d --build   # base + API (aplica las migraciones al arrancar)
+docker compose --profile app up -d --build   # base + API (aplica las migraciones al arrancar) + autoheal
 docker compose ps                            # prueba-upc-api debe aparecer como (healthy)
-curl http://localhost:3000/health            # {"status":"ok","info":{"database":{"status":"up"}},...}
+curl http://localhost:3000/health            # {"status":"UP","checks":{"database":{"status":"UP","responseTime":3}}}
 ```
 
+Si la API deja de responder en `/health/live` tres veces seguidas, Docker la marca `unhealthy` y el servicio `autoheal` la reinicia. Docker Compose no lo hace solo. Con la base caída la API no se reinicia: responde `DOWN` en `/health/ready` y se reconecta cuando la base vuelve.
+
 Ocupa el puerto 3000: no se corre a la vez que `pnpm dev`. Para el front, `pnpm --filter web dev`.
+
+## Observabilidad (opcional)
+
+La API escribe logs JSON con pino y exporta trazas, métricas y logs por OpenTelemetry a un collector, que los reenvía a Grafana con Tempo, Loki y Prometheus ([ADR-07](docs/ADR.md#adr-07--logging) y [ADR-08](docs/ADR.md#adr-08--monitoreo)). Viene apagada (`OTEL_SDK_DISABLED=true`) y no hace falta para evaluar el proyecto. Para verla:
+
+```bash
+docker compose --profile observability up -d   # collector (4318) y Grafana (3300)
+# en el .env y en apps/web/.env: OTEL_SDK_DISABLED=false
+pnpm dev
+```
+
+El dashboard **Catálogo de Productos UPC** (`http://localhost:3300/d/catalogo-upc`) reúne lo principal de la API y del front: tasa, errores y latencia por ruta, PostgreSQL, Web Vitals, errores vistos por el usuario, runtime de Node, logs y trazas. El front mide en el navegador y envía sus métricas a su propio servidor (`/api/telemetry`), nunca directo al collector: así usa el HTTPS del sitio y el collector no queda expuesto.
+
+Para explorar en Grafana, _Explore_:
+
+- **Tempo:** la traza de cada petición, como `GET /products/:id`, con sus consultas a PostgreSQL.
+- **Loki:** los logs con `service_name="catalogo-api"`; cada línea trae su `trace_id`.
+- **Prometheus:** `http_server_request_duration_seconds` por `http_route` y código de respuesta.
+
+Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*` de su `.env.example`: `OTEL_SDK_DISABLED` es obligatoria y sin ella la API o el front no arrancan.
 
 ## Scripts
 
@@ -184,7 +215,9 @@ Ocupa el puerto 3000: no se corre a la vez que `pnpm dev`. Para el front, `pnpm 
 
 | Carpeta | Contenido |
 |---|---|
-| `apps/api` | API NestJS: `auth/`, `catalog/`, `import/` (carga del CSV), `health/`, `database/` (migraciones) |
+| `apps/api` | API NestJS: `auth/`, `catalog/`, `import/` (carga del CSV), `health/`, `observability/` (pino y OpenTelemetry), `database/` (migraciones) |
+| `infra/otel` | Configuración del collector de OpenTelemetry |
+| `infra/grafana` | Dashboard de Grafana y su provisioning |
 | `apps/web` | Front Next.js: login, tabla, detalle, formulario |
 | `data/` | `productos.csv` entregado |
 | `postman/` | Colección de Postman (v3, YAML) y el ambiente `Local` |

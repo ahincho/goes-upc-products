@@ -37,7 +37,8 @@ services:
       db:
         condition: service_healthy
 
-  # API NestJS en un contenedor, con /health como healthcheck (HU-E2).
+  # API NestJS en un contenedor, con /health/live como healthcheck (HU-E2, ADR-08). Si queda
+  # unhealthy, autoheal la reinicia.
   # Opcional: para desarrollo se usa `pnpm dev`. Se levanta con:
   #   docker compose --profile app up -d --build
   # Ocupa el puerto 3000: no correr a la vez que `pnpm dev`.
@@ -55,6 +56,9 @@ services:
       # Dentro de la red del compose la base es el servicio `db`, no localhost.
       DATABASE_URL: postgresql://${POSTGRES_USER:-prueba}:${POSTGRES_PASSWORD:-prueba123}@db:5432/${POSTGRES_DB:-productos_upc}
       NODE_ENV: production
+      # Dentro de la red del compose el collector es el servicio `otel-collector`. Si la
+      # telemetría está encendida, levantar también el perfil observability.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     volumes:
@@ -63,12 +67,76 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Liveness, no readiness: con la base caída la API responde DOWN en /health/ready, pero
+    # reiniciarla no arregla la base. Solo se reinicia si el proceso no responde o su heap se dispara.
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health > /dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -q -T 2 -O /dev/null http://localhost:3000/health/live || exit 1"]
       interval: 10s
       timeout: 3s
-      retries: 5
+      retries: 3
       start_period: 20s
+    labels:
+      # autoheal reinicia solo los contenedores con esta etiqueta.
+      autoheal: "true"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Reinicia los contenedores con la etiqueta autoheal=true cuando quedan unhealthy. Docker Compose
+  # no lo hace: restart solo actúa cuando el proceso termina, y un proceso colgado no termina.
+  # Necesita el socket de Docker, que equivale a control total del host: solo para este compose
+  # local. En producción lo hace el orquestador (livenessProbe de Kubernetes, Swarm, ECS) (ADR-08).
+  autoheal:
+    image: willfarrell/autoheal:1.2.0
+    container_name: prueba-upc-autoheal
+    profiles: ["app"]
+    restart: unless-stopped
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal
+      AUTOHEAL_INTERVAL: "5"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Observabilidad (ADR-07 y ADR-08): collector de OpenTelemetry y Grafana con Tempo (trazas),
+  # Loki (logs) y Prometheus (métricas). Opcional, solo para desarrollo y la demo:
+  #   docker compose --profile observability up -d
+  # y en el .env: OTEL_SDK_DISABLED=false. Grafana queda en http://localhost:3300.
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.162.0
+    container_name: prueba-upc-otel-collector
+    profiles: ["observability"]
+    command: ["--config=/etc/otelcol-contrib/collector.yaml"]
+    volumes:
+      - ./infra/otel/collector.yaml:/etc/otelcol-contrib/collector.yaml:ro
+    ports:
+      # OTLP/HTTP, el único transporte que usa la API.
+      - "4318:4318"
+    depends_on:
+      - lgtm
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  lgtm:
+    image: grafana/otel-lgtm:0.35.0
+    container_name: prueba-upc-lgtm
+    profiles: ["observability"]
+    ports:
+      # Grafana. El 3000 y el 3001 son de la API y del front.
+      - "3300:3000"
+    volumes:
+      # Dashboard "Catálogo de Productos UPC", cargado al arrancar (infra/grafana).
+      - ./infra/grafana/provisioning/catalogo.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/catalogo.yaml:ro
+      - ./infra/grafana/dashboards:/otel-lgtm/catalogo-dashboards:ro
     logging:
       driver: json-file
       options:

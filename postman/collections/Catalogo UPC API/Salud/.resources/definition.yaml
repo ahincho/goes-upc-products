@@ -1,4 +1,4 @@
 $kind: collection
 name: "Salud"
-description: "GET /health es público: no pide sesión (HU-E2, CU-10)."
+description: "Salud de la API, sin sesión (HU-E2, CU-10, ADR-08). Estados UP, DEGRADED y DOWN; solo DOWN responde 503. /health/live es el healthcheck del contenedor; /health y /health/ready revisan PostgreSQL y, con la telemetría encendida, el collector."
 order: 1000

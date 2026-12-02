@@ -1,5 +1,6 @@
 import { API_URL } from './config';
 import { broadcastSession, logoutReasonFor } from './session';
+import { report } from './telemetry-client';
 
 export interface FieldError {
   field: string;
@@ -38,6 +39,11 @@ interface RequestOptions {
  */
 export async function apiFetch<T>(path: string, { method = 'GET', body, redirectOn401 = true }: RequestOptions = {}): Promise<T> {
   let response: Response;
+  const startedAt = performance.now();
+  // Latencia y estado de cada llamada vistos desde el navegador (ADR-07). Solo la ruta: la query
+  // del login trae la contraseña.
+  const measure = (status: number) =>
+    report({ type: 'api-call', method, route: path.split('?', 1)[0], status, durationMs: performance.now() - startedAt });
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
@@ -47,8 +53,10 @@ export async function apiFetch<T>(path: string, { method = 'GET', body, redirect
       cache: 'no-store',
     });
   } catch {
+    measure(0);
     throw new ApiError(0, 'No se pudo conectar con la API. Verifica que esté levantada.');
   }
+  measure(response.status);
 
   if (response.status === 204) return undefined as T;
   const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;

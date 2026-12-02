@@ -7,3 +7,5 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
   esbuild: false
+  # Lo traen los exportadores OTLP de OpenTelemetry; su script de instalación no hace falta.
+  protobufjs: false

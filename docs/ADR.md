@@ -24,8 +24,8 @@ Registro de decisiones de arquitectura de la prueba técnica **Catálogo de Prod
 | [04](#adr-04--orm-y-migraciones) | TypeORM como ORM, con migraciones explícitas | Aceptada |
 | [05](#adr-05--carga-inicial-proceso-batch-con-staging-y-cuarentena) | Carga inicial: proceso batch con staging y cuarentena | Aceptada |
 | [06](#adr-06--manejo-de-errores) | Manejo de errores con filtro global y `requestId` | Aceptada |
-| [07](#adr-07--logging) | Logging estructurado a stdout; instrumentación con OpenTelemetry apagada por defecto | Aceptada (logs) · Propuesta (OpenTelemetry) |
-| [08](#adr-08--monitoreo) | Monitoreo con `/health`; OpenObserve y chequeo externo como evolución para un VPS | Aceptada (`/health`) · Propuesta (backend) |
+| [07](#adr-07--logging) | Logs con pino e instrumentación con OpenTelemetry, apagada por defecto | Aceptada |
+| [08](#adr-08--monitoreo) | Liveness y readiness con Terminus (UP, DEGRADED, DOWN), autoheal y collector de OpenTelemetry con Grafana (Tempo, Loki, Prometheus) | Aceptada |
 | [09](#adr-09--seguridad-autenticación-y-autorización) | Seguridad: JWT HS256 con secreto del servidor, bcrypt y roles | Propuesta |
 | [10](#adr-10--modelo-de-datos-físico) | Modelo de datos físico | Propuesta |
 | [11](#adr-11--contrato-de-la-api) | Contrato de la API | Propuesta |
@@ -239,70 +239,101 @@ Soporte identifica un error con el `requestId` sin que la respuesta exponga deta
 
 ## ADR-07 · Logging
 
-**Estado:** Aceptada (logs) · Propuesta (instrumentación con OpenTelemetry)
+**Estado:** Aceptada
 
 **Contexto**
-Se necesita poder diagnosticar errores y auditar operaciones. El PDF describe "una empresa" sin indicar su tamaño ni dónde se despliega; **se asume** (supuesto propio, a declarar en el README) una empresa pequeña que despliega en un solo VPS o servidor modesto, sin un equipo de operaciones dedicado. La solución no debe depender de infraestructura pesada, pero tampoco debe impedir agregar un backend de observabilidad más adelante. La observabilidad más allá de `/health` no forma parte de los criterios de evaluación.
+Se necesita poder diagnosticar errores y auditar operaciones. El PDF describe "una empresa" sin indicar su tamaño ni dónde se despliega; **se asume** (supuesto propio) una empresa pequeña, sin un equipo de operaciones dedicado. La API es ESM con NestJS 12, y eso condiciona cómo se instrumenta.
 
-**Decisión: en el alcance de la prueba**
-- Logs estructurados en JSON a stdout con `nestjs-pino` (o el `Logger` de Nest si se prefiere no agregar dependencias), incluyendo `requestId`, método, ruta, código de estado y duración.
-- **Nunca** se registran contraseñas, tokens ni la cookie de sesión (redacción configurada en el logger).
-- Las operaciones de escritura sobre productos se registran con el usuario del JWT.
-- "Centralizado" significa, en este alcance, que Docker o la plataforma recolectan stdout; el backend que los almacena se define en el [ADR-08](#adr-08--monitoreo).
-- **Rotación de logs en el compose:** los servicios declaran `logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }`, para que stdout no llene el disco del servidor (la falla más común en un VPS pequeño).
+**Decisión**
+- **Logs estructurados en JSON a stdout con `nestjs-pino`**, con el `requestId` del [ADR-06](#adr-06--manejo-de-errores) como id de la petición, método, ruta, código de estado, duración y el usuario del JWT.
+- **Nunca** se registran contraseñas, tokens ni la cookie de sesión: los serializers escriben solo método, ruta sin query string y código de estado, sin headers ni body, y `authorization`, `cookie` y `set-cookie` se redactan por si un log los agrega.
+- `/health` no se registra: el healthcheck lo consulta cada pocos segundos.
+- **OpenTelemetry** como capa de instrumentación, independiente del proveedor, en `apps/api/src/observability/`:
+  - `register.ts` es el **primer import de `main.ts`**: arranca el SDK antes de que se carguen `http` y `pg`. Si se carga después, las trazas no aparecen y nada avisa.
+  - Instrumenta solo lo que usa la API: el servidor HTTP, PostgreSQL (`instrumentation-pg`, que engancha el `pg` que TypeORM carga con `require`) y el runtime de Node. Las consultas SQL quedan como spans hijos de la petición, con el texto parametrizado (sin valores).
+  - **NestJS 12 no tiene instrumentación oficial**: es ESM, y `instrumentation-nestjs-core` e `instrumentation-express` no lo enganchan. `HttpRouteGuard` pone la ruta de Nest (`GET /products/:id`) en el span y en las métricas; sin él el span se llama solo `GET`. Es un guard, y no un interceptor, para que los 401 y 403 también queden agrupados por endpoint.
+  - **Correlación con un `mixin` de pino**, que agrega `trace_id` y `span_id` a cada línea, y un destino que además exporta la línea por OTLP. No se usa `instrumentation-pino`, que parchea pino al cargarlo con `require` y en ESM no engancha.
+  - **Redacción en las trazas:** la instrumentación HTTP guarda la URL en `url.query`; un `SpanProcessor` reemplaza `password`, `token` y `accessToken` por `[REDACTED]` antes de exportar, por si un cliente los envía ahí. No se capturan headers (la cookie de sesión) ni cuerpos (las credenciales del login).
+  - `/health` no se traza.
+- **Configuración con las variables estándar** `OTEL_*`. `OTEL_SDK_DISABLED` es obligatoria, como el resto de las variables del proyecto, y en el `.env.example` vale `true`: sin el stack de observabilidad no instrumenta ni abre conexiones. Con `false` son obligatorias `OTEL_EXPORTER_OTLP_ENDPOINT` y `OTEL_SERVICE_NAME`; si falta alguna, la API no arranca y lo dice.
+- **Rotación de logs en el compose:** los servicios declaran `logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }`, para que stdout no llene el disco del servidor.
 
-**Decisión: instrumentación con OpenTelemetry (si queda tiempo; si no, evolución)**
-- **OpenTelemetry** como capa de instrumentación, independiente del proveedor:
-  - API: `@opentelemetry/sdk-node` con auto-instrumentaciones de HTTP, Express y PostgreSQL (`@opentelemetry/instrumentation-pg`, que cubre el driver `pg` que usa TypeORM), cargado antes de `NestFactory.create`.
-  - Front: el `instrumentation.ts` nativo de Next.js.
-- **Apagado por defecto:** el SDK solo se inicia si está definida `OTEL_EXPORTER_OTLP_ENDPOINT`. Sin esa variable el proyecto se levanta igual y la instrumentación no consume recursos.
-- **Nombres de servicio:** `OTEL_SERVICE_NAME=catalogo-api` y `catalogo-web`.
-- **Correlación:** `@opentelemetry/instrumentation-pino` agrega `trace_id` y `span_id` a cada línea de log, junto al `requestId` del [ADR-06](#adr-06--manejo-de-errores). Con el `requestId` que reporta soporte se encuentra el log y, desde él, la traza completa (HTTP → servicio → consulta SQL).
+**Decisión: el front (Next.js)**
+- **El navegador nunca habla con el collector.** Envía sus eventos con `sendBeacon` a `POST /api/telemetry`, un route handler del propio front, que los registra como métricas de OpenTelemetry; el servidor de Next.js las exporta al collector junto con sus trazas (`src/instrumentation.ts`, el mecanismo oficial de Next.js). Así:
+  - **TLS:** el envío usa el mismo origen y el mismo HTTPS que la página. Un navegador bloquea las peticiones a `http://collector:4318` desde un sitio `https://` (contenido mixto), y exponer el collector con su propio certificado obligaría a publicarlo en internet.
+  - **Sin CORS ni credenciales en el navegador:** el collector no acepta orígenes externos ni tokens visibles en el JavaScript.
+  - **El tramo servidor → collector** va por la red interna. En producción, si el collector está en otra máquina, `OTEL_EXPORTER_OTLP_ENDPOINT` usa `https://` (el exportador OTLP soporta TLS; una CA privada se agrega con `NODE_EXTRA_CA_CERTS`), o se pone un collector local en la misma máquina.
+- **Qué se mide en el navegador:** Web Vitals (TTFB, FCP, LCP, INP y CLS, con `useReportWebVitals` de Next.js), páginas vistas, latencia y estado de cada llamada a la API vista desde el cliente (incluye la red, que la métrica del servidor no ve; estado 0 = sin conexión) y errores de JavaScript no capturados.
+- **`/api/telemetry` es público** (el login también mide), así que valida todo contra listas cerradas: páginas y rutas conocidas (`/products/42` → `/products/[id]`), métricas y calificaciones de Web Vitals, métodos y rangos numéricos. Un valor libre en una etiqueta crearía una serie nueva en Prometheus por cada valor distinto. Cuerpo máximo de 16 KB y 50 eventos; responde siempre 204.
+- El servidor de Next.js no traza `/api/telemetry` (un sampler lo descarta) y exporta las métricas de su runtime de Node.
+- Mismas variables que la API, en `apps/web/.env`, con `OTEL_SERVICE_NAME=catalogo-web`.
 
 **Alternativas descartadas**
-- Agentes propietarios (Datadog, New Relic): atan el código a un proveedor. Con OpenTelemetry, el backend se cambia por configuración.
+- SDK web de OpenTelemetry o Grafana Faro en el navegador, exportando directo al collector: trazas del navegador y propagación de `traceparent` hasta la API, pero con el collector expuesto, CORS y el problema de TLS de arriba. La propagación además obliga a aceptar `traceparent` en el CORS de la API. Queda como evolución si hace falta seguir una petición desde el clic.
+- `@opentelemetry/auto-instrumentations-node`: trae unas 40 instrumentaciones y detectores de nubes que no se usan, y las de Nest y Express no funcionan con NestJS 12 en ESM.
+- Cargar el SDK con `node --import` y el hook de ESM: obliga a cambiar los scripts de `nest start`, y con `register` como primer import ya se trazan HTTP y PostgreSQL. Se retoma si upstream publica la instrumentación de NestJS 12 basada en ese hook.
+- Agentes propietarios (Datadog, New Relic): atan el código a un proveedor.
 - Escribir logs a archivo desde la aplicación: duplica lo que Docker ya hace y complica la rotación.
 
 **Consecuencias**
-Logs listos para cualquier recolector, sin datos sensibles y sin riesgo de llenar el disco. Con OpenTelemetry, elegir o cambiar el backend (ADR-08) es configuración, no código.
+Cada línea de log lleva su `trace_id`: con el `requestId` que reporta soporte se encuentra el log y, desde él, la traza completa (HTTP → consultas SQL). Cambiar de backend es configuración del collector ([ADR-08](#adr-08--monitoreo)), no código. Quien ya tenía un `.env` o un `apps/web/.env` tiene que agregar las variables `OTEL_*` de su `.env.example`.
 
 ---
 
 ## ADR-08 · Monitoreo
 
-**Estado:** Aceptada (`/health`) · Propuesta (backend de observabilidad, como evolución) · **Historia:** HU-E2 (extra)
+**Estado:** Aceptada · **Historia:** HU-E2 (extra)
 
 **Contexto**
-El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base de datos, usado como healthcheck en el compose.
+El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base de datos, usado como healthcheck en el compose. Además, la API exporta trazas, métricas y logs por OpenTelemetry ([ADR-07](#adr-07--logging)), y hace falta dónde verlos.
 
-Con el supuesto del [ADR-07](#adr-07--logging) (un solo VPS pequeño), el costo de la observabilidad no está en la instrumentación sino en el **backend** que almacena y consulta logs, métricas y trazas. Algunos backends requieren ClickHouse o Elasticsearch y varios GB de RAM, más de lo que consume la propia aplicación.
+**Decisión**
+- **Salud con `@nestjs/terminus`, sin autenticación, en dos sondas** y con tres estados:
 
-**Decisión: en el alcance de la prueba**
-- `GET /health` sin autenticación con `@nestjs/terminus`: verifica la conexión a PostgreSQL (`SELECT 1`) y devuelve 200 o 503.
-- Si la API se agrega al `docker-compose.yml`, se usa como `healthcheck`.
+  | Endpoint | Pregunta | Revisa | Estados |
+  |---|---|---|---|
+  | `GET /health/live` | ¿El proceso está vivo? | Que responda y que su heap no pase de 512 MB | `UP` (200) o `DOWN` (503) |
+  | `GET /health/ready` | ¿Puede atender? | PostgreSQL (crítico) y, con la telemetría encendida, el collector (no crítico, por TCP) | `UP` o `DEGRADED` (200), `DOWN` (503) |
+  | `GET /health` | Lo que pide HU-E2 | Lo mismo que `/health/ready` | Ídem |
 
-**Decisión: evolución propuesta para producción en un VPS**
-1. **Backend: OpenObserve** en un solo contenedor, dentro de un perfil `observability` del compose (no arranca por defecto: `docker compose --profile observability up -d`). Recibe OTLP directamente y guarda logs, métricas y trazas con su propia interfaz. La API y el front se conectan definiendo `OTEL_EXPORTER_OTLP_ENDPOINT` y las credenciales en `OTEL_EXPORTER_OTLP_HEADERS`.
-2. **Alternativa sin infraestructura propia:** plan gratuito de **Grafana Cloud** (o **Sentry** solo para errores), si la empresa acepta que la telemetría salga del servidor. Antes de elegirlo, revisar los límites vigentes del plan y confirmar que no se envían datos personales.
-3. **Disponibilidad:** un chequeo externo a `/health` con alertas (Uptime Kuma en otro equipo o un servicio de uptime). Debe vivir **fuera del VPS**: si el servidor se cae, un monitor alojado en él no avisa.
-4. **Alertas mínimas:** API caída (`/health` distinto de 200) y aumento de respuestas 5xx.
+  - **DEGRADED** significa que cayó una dependencia sin la que la API sigue atendiendo. Con el collector caído se pierde la telemetría, no el catálogo. Responde 200 para que un balanceador no saque la API de servicio.
+  - **DOWN** significa que algo impide atender. Sin PostgreSQL no hay ningún endpoint útil, así que la base cuenta como crítica aunque sea una conexión externa.
+  - El cuerpo es `{ status, checks: { <dependencia>: { status, responseTime } } }`. El mensaje de error de cada dependencia trae hosts y puertos internos: va al log (WARN con el detalle de Terminus), no a la respuesta pública.
+- **Reinicio automático en Docker.** El healthcheck del servicio `api` usa el **liveness**, no el readiness: con la base caída, reiniciar la API no arregla nada, y la API se reconecta sola cuando la base vuelve.
+  - Docker Compose no reinicia un contenedor `unhealthy`. `restart` solo actúa cuando el proceso termina, y un proceso colgado no termina.
+  - Por eso el perfil `app` suma **`autoheal`**, que reinicia los contenedores con la etiqueta `autoheal=true` cuando quedan `unhealthy` (3 fallos seguidos, uno cada 10 s).
+  - En la imagen, Node corre como PID 1 (`exec`) para recibir el SIGTERM y cerrar ordenadamente.
+  - autoheal monta el socket de Docker, que equivale a control total del host. Se acepta solo en el compose local. En producción reinicia el orquestador: la `livenessProbe` y la `readinessProbe` de Kubernetes apuntan a estas mismas rutas, y Swarm o ECS usan el healthcheck de la imagen.
+- **Despliegue estándar de OpenTelemetry: la API solo conoce un collector.** El perfil `observability` del compose levanta:
+  - `otel-collector` (`otel/opentelemetry-collector-contrib`), que recibe OTLP/HTTP en el puerto 4318, protege su memoria con `memory_limiter`, agrupa en lotes y reenvía. Su configuración está en `infra/otel/collector.yaml`.
+  - `lgtm` (`grafana/otel-lgtm`): Grafana en `http://localhost:3300` con **Tempo** (trazas), **Loki** (logs) y **Prometheus** (métricas) ya conectados entre sí.
+- No arranca por defecto: `docker compose up -d` sigue levantando solo la base. Para verlo: `docker compose --profile observability up -d` y `OTEL_SDK_DISABLED=false`.
+- Métricas disponibles: `http.server.request.duration` por ruta y código de respuesta (tasa, errores y latencia de cada endpoint), duración de las consultas a PostgreSQL, las del navegador (Web Vitals, llamadas a la API, errores de JavaScript) y las del runtime de Node de la API y del servidor de Next.js.
+- **Dashboard "Catálogo de Productos UPC"**, versionado en `infra/grafana/dashboards/catalogo.json` y cargado por provisioning al arrancar Grafana:
+  - API: peticiones por segundo, porcentaje de 5xx, rechazos 401 y 403, latencia p95 total y por ruta, y PostgreSQL (consultas por segundo, latencia p95 y pool de conexiones).
+  - Front: Web Vitals p75 con los umbrales de Google (LCP < 2,5 s, INP < 200 ms, CLS < 0,1, FCP < 1,8 s, TTFB < 800 ms), páginas vistas, errores de la API vistos por el usuario, errores de JavaScript y latencia de la API desde el cliente.
+  - Runtime de los dos procesos: retraso y uso del event loop, y heap.
+  - Logs WARN y ERROR de la API (Loki) y trazas con 4xx, 5xx o más de 100 ms (Tempo). OpenTelemetry marca como error solo los 5xx de un servidor, así que los 4xx se filtran por código.
+  - Se edita en el JSON: la interfaz no guarda los cambios (`allowUiUpdates: false`), para que el dashboard del repositorio sea la única versión.
 
-Comparativa de backends evaluados:
+**Para producción**
+`grafana/otel-lgtm` está pensado para desarrollo y demos: guarda los datos dentro del contenedor y no tiene alta disponibilidad. En producción la API no cambia; solo cambian los exportadores del collector:
 
-| Opción | Qué cubre | Recursos | ¿Encaja en un VPS pequeño? |
-|---|---|---|---|
-| **OpenObserve** | Logs, métricas y trazas vía OTLP, con interfaz propia | Bajos: un solo binario o contenedor | Sí (elegida) |
-| **Grafana Cloud / Sentry (plan gratuito)** | Todo (Grafana) o solo errores con stack trace (Sentry) | Ninguno en el VPS | Sí, si se acepta enviar la telemetría fuera del servidor |
-| Prometheus + Loki + Grafana (+ Alloy) | Stack clásico, muy documentado | Cuatro contenedores que mantener | Posible, con más operación |
-| `grafana/otel-lgtm` | Todo en un contenedor | Moderados | Pensado para desarrollo y demos, no para producción |
-| SigNoz, Uptrace, ELK | Completos | ClickHouse o Elasticsearch, varios GB de RAM | No |
+| Escenario | Backend detrás del collector |
+|---|---|
+| Plataforma con equipo de operaciones | Tempo, Loki y **Mimir** separados, con almacenamiento en objetos (S3) y Grafana aparte. Mimir reemplaza a Prometheus cuando hace falta escalar horizontalmente o guardar métricas por meses |
+| Un solo VPS pequeño | **OpenObserve** en un contenedor, que recibe OTLP y guarda las tres señales con poca memoria |
+| Sin infraestructura propia | Grafana Cloud, con el exportador del collector apuntando a su endpoint OTLP |
+
+En cualquier escenario se suma un chequeo **externo** a `/health/ready` con alertas (`DEGRADED` avisa, `DOWN` despierta a alguien) (si el servidor se cae, un monitor alojado en él no avisa) y alertas mínimas por API caída y por aumento de respuestas 5xx.
 
 **Alternativas descartadas**
-- SigNoz, Uptrace y ELK: el backend consumiría más recursos que la aplicación que observa.
-- Monitor de disponibilidad dentro del mismo VPS: no detecta la caída del propio servidor.
+- Enviar directo del SDK al backend, sin collector: más simple, pero cada cambio de backend, de muestreo o de filtrado toca la configuración de cada servicio. El collector deja eso fuera de la API.
+- SigNoz, Uptrace y ELK: requieren ClickHouse o Elasticsearch y varios GB de RAM.
+- Tempo, Loki y Mimir separados en el compose de la prueba: son varios contenedores sin beneficio en una sola máquina; se documentan como el despliegue de producción.
 
 **Consecuencias**
-La prueba entrega `/health` y logs correlacionables sin infraestructura adicional. El camino a una observabilidad completa en un VPS queda definido: basta con levantar un contenedor y definir dos variables de entorno, sin cambiar código.
+Con un comando se ven en Grafana la traza de cada petición con sus consultas SQL, los logs correlacionados y las métricas por endpoint. El evaluador no necesita nada de esto para levantar el proyecto.
 
 ---
 
@@ -391,7 +422,8 @@ El contrato visible se aparta del PDF en el login (`POST` y cookie en lugar de `
 | GET | `/categories` | Sí | admin, manager | Solo lectura |
 | GET | `/categories/:categoryCode/subcategories` | Sí | admin, manager | Solo lectura |
 | POST | `/load` | Sí | admin | Vuelve a ejecutar la carga (API-05) |
-| GET | `/health` | — | — | HU-E2 |
+| GET | `/health`, `/health/ready` | — | — | HU-E2. Readiness: `UP`, `DEGRADED` (200) o `DOWN` (503) |
+| GET | `/health/live` | — | — | Liveness: healthcheck del contenedor |
 
 - Producto en las respuestas (camelCase): `{ id, upcCode, upcDescription, categoryCode, categoryName, subCategoryCode, dateAdded, updatedDate, addedBy, modifiedBy }`.
 - Body de creación y edición: `{ upcCode, upcDescription?, categoryCode, subCategoryCode }`. Cualquier otro campo, incluidos los de auditoría y `token`, responde 400 (`forbidNonWhitelisted`).
