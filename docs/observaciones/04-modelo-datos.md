@@ -11,7 +11,7 @@ El PDF entrega solo un modelo conceptual (Categoría 1—N SubCategoría 1—N P
 | Tipo | Contradicción · Calidad de datos |
 | Severidad | Alta |
 | Fuente | HU-01 notas ("guárdalo como campo numérico para que ocupe menos espacio y las búsquedas sean más rápidas") |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-05, API-01 |
 
 **Qué pide o contiene la fuente**
@@ -35,7 +35,10 @@ B, por claridad semántica y por no depender de que todo el código recuerde for
 Ninguno funcional: la API devuelve el UPC como string de 12 dígitos.
 
 **Decisión final**
-_Pendiente._
+Opción B (2026-12-01): `upc_code char(12)` con `CHECK (upc_code ~ '^[0-9]{12}
+
+---
+)` y `UNIQUE`. Reflejada en el README («Supuestos y decisiones») y en la migración.
 
 ---
 
@@ -46,7 +49,7 @@ _Pendiente._
 | Tipo | Ambigüedad |
 | Severidad | Media |
 | Fuente | PDF §5 (Categoría: "code (nombre)"); CSV (solo trae códigos) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | — |
 
 **Qué pide o contiene la fuente**
@@ -61,7 +64,7 @@ El modelo conceptual menciona un nombre de categoría; el CSV solo trae `BEB`, `
 A + B: la columna existe, la carga la completa con el diccionario documentado como supuesto y el front muestra "Código – Nombre". Si no hay tiempo, A.
 
 **Decisión final**
-_Pendiente._
+Opción A + B (2026-12-01): `categories.name` existe y la carga la completa con un diccionario fijo (Bebidas, Lácteos, Limpieza, Panadería, Snacks). El front muestra «Código – Nombre». Reflejada en el README.
 
 ---
 
@@ -72,7 +75,7 @@ _Pendiente._
 | Tipo | Ambigüedad |
 | Severidad | Media |
 | Fuente | PDF §6; HU-01 CA2; HU-02 CA6 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-14, CSV-15 |
 
 **Qué pide o contiene la fuente**
@@ -86,7 +89,7 @@ Un producto pertenece a una sola subcategoría, y la subcategoría debe pertenec
 A (sin datos redundantes), con la validación en el servicio y un mensaje 400 claro. B es una alternativa válida si se quiere que la regla la imponga la base de datos.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): `products.subcategory_id` → `subcategories.category_id`, sin datos redundantes. La API y la carga validan que la subcategoría pertenezca a la categoría y responden 400 si no.
 
 ---
 
@@ -97,7 +100,7 @@ _Pendiente._
 | Tipo | Ambigüedad |
 | Severidad | Media |
 | Fuente | CSV (`AddedBy`/`ModifiedBy`: `jlopez`, `mrivera`, `kmartinez`, `dhernandez`, `acastro`); PDF §7 (usuarios `admin@prueba.local`, `manager@prueba.local`) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-09 |
 
 **Problema o riesgo**
@@ -107,7 +110,7 @@ Los usuarios del CSV no existen como usuarios del sistema. Una llave foránea a 
 `created_by` y `updated_by` como `varchar`. En las operaciones desde la API se guarda el username del JWT (por ejemplo `admin@prueba.local`).
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `created_by` y `updated_by` son `varchar(100)` con el usuario de la sesión. La carga usa el usuario del CSV.
 
 ---
 
@@ -118,7 +121,7 @@ _Pendiente._
 | Tipo | Ambigüedad |
 | Severidad | Media |
 | Fuente | HU-01 CA5; PDF §6 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-01, CSV-03, API-05 |
 
 **Qué pide o contiene la fuente**
@@ -137,7 +140,7 @@ La carga puede ejecutarse más de una vez sin duplicar información.
 A para el catálogo, `ON CONFLICT DO NOTHING` para categorías y subcategorías, y una tabla `import_runs` que registre cada ejecución con su resumen. Todo dentro de una transacción.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `ON CONFLICT DO NOTHING` para productos (por UPC), categorías y subcategorías, de modo que la carga respeta las ediciones. Cada ejecución queda en `import_runs`, con sus filas en `import_rows`, y todo corre en una transacción. Reflejada en el README.
 
 ---
 
@@ -148,14 +151,14 @@ _Pendiente._
 | Tipo | Ambigüedad |
 | Severidad | Baja |
 | Fuente | HU-01 CA6; PDF §7 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-04 |
 
 **Propuesta**
 Tabla `users (id, username UNIQUE, password_hash, role)` con `role` como enum (`admin`, `manager`). La carga inicial crea (o actualiza, de forma idempotente) `admin@prueba.local` y `manager@prueba.local` con la contraseña hasheada.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): tabla `users` con `username` único, `password_hash` bcrypt y `role` del enum `user_role` (`admin`, `manager`). `pnpm load` crea o actualiza los dos usuarios de prueba de forma idempotente.
 
 ---
 
@@ -166,14 +169,14 @@ _Pendiente._
 | Tipo | Info |
 | Severidad | Baja |
 | Fuente | PDF §4; `docker-compose.yml` (`TZ: UTC`, `PGTZ: UTC`) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | API-02, CSV-17, CSV-18, CSV-19 |
 
 **Propuesta**
 Columnas `timestamptz`. El contenedor ya fija la zona horaria en UTC. La serialización a `YYYY-MM-DDTHH:mm:ssZ` se hace en la API (API-02).
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): todas las columnas de fecha son `timestamptz`, el contenedor corre en UTC y la API serializa sin milisegundos (API-02).
 
 ---
 
@@ -184,7 +187,7 @@ _Pendiente._
 | Tipo | Ambigüedad |
 | Severidad | Baja |
 | Fuente | HU-02 CA8 ("desaparece del listado") |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-07, DB-01 |
 
 **Opciones**
@@ -195,4 +198,4 @@ _Pendiente._
 A, por el alcance de la prueba. Mencionar B como mejora.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): borrado físico con `DELETE /products/:id`, que responde 204. El borrado lógico queda como mejora.

@@ -42,7 +42,7 @@ El aviso temprano en el front existe; además, la API rechaza duplicados aunque 
 | Tipo | Ambigüedad |
 | Severidad | Media |
 | Fuente | PDF §4; HU-02 DoD |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-17, CSV-18, DB-07 |
 
 **Qué pide o contiene la fuente**
@@ -57,7 +57,7 @@ La API recibe y devuelve fechas en UTC, ISO 8601, con el formato `YYYY-MM-DDTHH:
 - Guardar como `timestamptz`.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `common/utc-date.ts` serializa las fechas sin milisegundos (`YYYY-MM-DDTHH:mm:ssZ`). La carga valida el formato y que la fecha exista, y las columnas son `timestamptz`.
 
 ---
 
@@ -68,7 +68,7 @@ _Pendiente._
 | Tipo | Ambigüedad |
 | Severidad | Media |
 | Fuente | PDF §9; HU-02 CA3; CSV (columna `Id`) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-02, CSV-03 |
 
 **Qué pide o contiene la fuente**
@@ -85,7 +85,7 @@ El `Id` del CSV no es único (el `Id 50` aparece en dos productos distintos y el
 A.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): `:id` es el identificador propio de la base (`GENERATED ALWAYS AS IDENTITY`). El `Id` del CSV se guarda en `source_id`, sin restricción de unicidad.
 
 ---
 
@@ -96,7 +96,7 @@ _Pendiente._
 | Tipo | Ambigüedad |
 | Severidad | Baja |
 | Fuente | PDF §9 ("PUT / PATCH"); PDF §6 (campos obligatorios al editar) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | — |
 
 **Qué pide o contiene la fuente**
@@ -106,7 +106,7 @@ Actualizar con PUT o PATCH, a elección. `UpcCode`, `CategoryCode` y `SubCategor
 `PUT` con reemplazo completo y el mismo DTO de creación: es coherente con "obligatorios al editar" y simplifica las validaciones. `PATCH` queda fuera.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `PUT /products/:id` con reemplazo completo y el mismo DTO de creación. No hay `PATCH`. Reflejada en el README («Endpoints»).
 
 ---
 
@@ -145,7 +145,7 @@ B: cumple el contrato para el evaluador y deja claro que en producción estaría
 | Tipo | Ambigüedad |
 | Severidad | Baja |
 | Fuente | HU-02 CA4; HU-01 regla de obligatorios |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-08 |
 
 **Qué pide o contiene la fuente**
@@ -155,7 +155,7 @@ Si falta `upcCode`, `categoryCode` o `subCategoryCode`, no se guarda y se indica
 `ValidationPipe` global con `whitelist`, mensajes por campo en español y un formato de error único para toda la API (el mismo del filtro de SEC-08), por ejemplo `{ statusCode, error, message, fields: [{ field, message }] }`. El front muestra cada error junto a su campo.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `ValidationPipe` global con `whitelist` y `forbidNonWhitelisted`, y un formato de error único para toda la API: `{ statusCode, error, message, details: [{ field, message }], requestId, path, timestamp }`. El campo se llama `details`. El front muestra cada error junto a su campo. Reflejada en el README.
 
 ---
 
@@ -166,7 +166,7 @@ _Pendiente._
 | Tipo | Ambigüedad |
 | Severidad | Baja |
 | Fuente | HU-02 CA1; PDF §9 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | API-01 |
 
 **Qué pide o contiene la fuente**
@@ -179,7 +179,7 @@ Con 120 filas no hay problema; con un catálogo real, sin paginación la respues
 Devolver todo por defecto (cumple el criterio) y dejar documentada la paginación (`?page=&limit=`) como mejora futura, o implementarla opcional si sobra tiempo.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `GET /products` devuelve todo el catálogo, ordenado por id. La paginación queda como mejora; con 109 productos el front busca en el navegador.
 
 ---
 
@@ -190,7 +190,7 @@ _Pendiente._
 | Tipo | Info |
 | Severidad | Info |
 | Fuente | HU-04 CA3, CA4 y DoD; HU-03 CA3 y CA5 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-06 |
 
 **Qué pide o contiene la fuente**
@@ -200,4 +200,36 @@ El manager no ve las opciones de crear, editar ni eliminar, y si las intenta dir
 Orden de guards: primero autenticación (401) y después roles (403), con un decorador `@Roles('admin')` en las rutas de escritura. El front oculta los botones según el rol del token, pero la API es la que hace cumplir la regla. Son buenos candidatos para tests (HU-E1).
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `@nestjs/authentication` responde 401 sin sesión y `CatalogPolicy` de `@nestjs/authorization` responde 403 en las escrituras del manager. El front oculta los botones, pero la regla la impone la API. Probado en `catalog.policies.spec.ts`, en e2e y en la colección de Postman.
+
+---
+
+### API-09 · ¿`/load` y `/health` exigen el header `X-Jwt-Secret`?
+
+| Campo | Valor |
+|---|---|
+| Tipo | Ambigüedad |
+| Severidad | Baja |
+| Fuente | PDF §9 ("Todas las peticiones incluyen el header X-Jwt-Secret"); HU-01 notas ("sin token para facilitar la instalación"); HU-E2 |
+| Estado | Decidida |
+| Relacionada con | API-05, SEC-01, ENV-08; ADR-11 |
+
+**Qué pide o contiene la fuente**
+La sección 9 dice que todas las peticiones llevan `X-Jwt-Secret`. La carga por endpoint debe poder ejecutarse sin token, y `/health` lo usa el healthcheck de Docker.
+
+**Problema o riesgo**
+"Sin token" no aclara si también va sin el header. Un evaluador que llame `curl -X POST http://localhost:3000/load` sin el header recibiría 401 si la API lo exige, y lo leería como que la carga no funciona. En `/health`, el healthcheck de Docker no debería depender de un secreto.
+
+**Opciones**
+- **A.** Ninguna de las dos rutas lo exige.
+- **B.** `/health` no lo exige; `/load` sí (es una escritura sin token, y el header es la única barrera además de `LOAD_ENDPOINT_ENABLED`).
+- **C.** Las dos lo exigen.
+
+**Propuesta**
+B, que es lo que ya fija ADR-11 ("todas las rutas, salvo `/health`"). El README debe mostrar el `curl` de `/load` con el header, y el 401 de `/load` debe decir que falta `X-Jwt-Secret` para que no se confunda con un fallo de la carga.
+
+**Impacto en la evaluación**
+El evaluador copia el ejemplo del README y la carga funciona. El healthcheck no necesita configuración.
+
+**Decisión final**
+2026-12-01: queda sin objeto. `X-Jwt-Secret` se eliminó de la API y del front (SEC-01): ninguna ruta lo exige. `/health` es pública y `POST /load` exige sesión de administrador (API-05).

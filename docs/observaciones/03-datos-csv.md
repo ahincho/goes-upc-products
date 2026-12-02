@@ -37,7 +37,7 @@ Después de normalizar, el CSV contiene **5 categorías** (`BEB`, `LAC`, `SNK`, 
 | Tipo | Contradicción |
 | Severidad | Alta |
 | Fuente | HU-01 CA3 y CA5; PDF §6 (reglas de negocio) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | Todas las `CSV-*`; API-05; DB-05 |
 
 **Qué pide o contiene la fuente**
@@ -60,7 +60,7 @@ C. No se pierde ningún registro (todos quedan en la base de datos y son trazabl
 El evaluador verá menos de 120 productos en la tabla. El README y el resumen de la carga deben explicar por qué, fila por fila.
 
 **Decisión final**
-_Pendiente._
+Opción C (2026-12-01): las 120 filas quedan en `import_rows` con su texto original y su estado (`loaded`, `skipped` o `rejected`); al catálogo pasan las que cumplen las reglas. Reflejada en el README («Carga inicial» y «Supuestos y decisiones»).
 
 ---
 
@@ -71,7 +71,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Alta |
 | Fuente | CSV líneas 3 y 17 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-01, API-03 |
 
 **Qué pide o contiene la fuente**
@@ -81,7 +81,7 @@ Las líneas 3 y 17 son idénticas: `Leche Entera 1L`, UPC `778100434956`.
 Cargar la primera y registrar la segunda como "duplicado exacto" en el resumen. Es el mismo comportamiento que se espera al ejecutar la carga dos veces (CA5).
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): se carga la línea 3 y la línea 17 se rechaza como duplicado exacto, con su motivo en el resumen.
 
 ---
 
@@ -92,7 +92,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Alta |
 | Fuente | CSV líneas 59 y 96 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | API-03 |
 
 **Qué pide o contiene la fuente**
@@ -105,7 +105,7 @@ Si el `Id` del CSV se usa como llave primaria o como llave de idempotencia, uno 
 Ambos productos son válidos y se cargan. El `Id` del CSV se guarda solo como referencia (`source_id`, no único). La idempotencia se basa en el UPC (DB-05).
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): los dos productos con `Id 50` se cargan. El `Id` del CSV queda en `source_id`, sin unicidad; la idempotencia se basa en el UPC.
 
 ---
 
@@ -116,7 +116,7 @@ _Pendiente._
 | Tipo | Calidad de datos · Contradicción |
 | Severidad | Alta |
 | Fuente | CSV líneas 10 y 11 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-01, DB-01 |
 
 **Qué pide o contiene la fuente**
@@ -135,7 +135,7 @@ El UPC es único en el catálogo: solo uno puede quedar. Cualquier elección es 
 A: es determinista, no sobrescribe en silencio y el rechazo queda visible en el resumen. Documentar B como alternativa.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): gana la primera aparición (línea 10) y la línea 11 se rechaza por UPC repetido, visible en el resumen.
 
 ---
 
@@ -146,7 +146,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Alta |
 | Fuente | CSV líneas 24 y 32 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | DB-01 |
 
 **Qué pide o contiene la fuente**
@@ -161,7 +161,7 @@ Parece el efecto de abrir el archivo en Excel: se pierde el cero inicial. Si el 
 - `Id 103`: cuarentena por "UPC con longitud inválida". No completar con ceros: produciría el UPC del `Id 102`, que es otro producto.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `Id 102` se carga y conserva el cero, porque el UPC es `char(12)`. `Id 103` (11 dígitos) se rechaza sin completar con ceros.
 
 ---
 
@@ -172,7 +172,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Alta |
 | Fuente | CSV línea 39 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | — |
 
 **Qué pide o contiene la fuente**
@@ -185,7 +185,7 @@ Es el efecto típico de Excel con números largos: los dígitos se perdieron y n
 Cuarentena por "UPC con formato inválido".
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `Id 104` (`4.24E+11`) se rechaza porque el UPC solo admite dígitos.
 
 ---
 
@@ -196,7 +196,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Media |
 | Fuente | CSV línea 45 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-08 |
 
 **Qué pide o contiene la fuente**
@@ -213,7 +213,7 @@ Al reemplazar la O por 0 se obtiene `328710122691`, cuyo dígito verificador **s
 A (criterio: no modificar datos de negocio sin confirmación). Mencionar B en la defensa como mejora posible.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): `Id 105` se rechaza porque el UPC solo admite dígitos. No se corrige la O por un cero.
 
 ---
 
@@ -224,7 +224,7 @@ _Pendiente._
 | Tipo | Calidad de datos · Ambigüedad |
 | Severidad | Media |
 | Fuente | CSV línea 49 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-07 |
 
 **Qué pide o contiene la fuente**
@@ -242,7 +242,7 @@ El PDF solo exige "12 dígitos". Si la API valida el dígito verificador, un eva
 B: se detecta y se reporta sin romper el contrato de la API.
 
 **Decisión final**
-_Pendiente._
+Opción B (2026-12-01): `Id 106` se carga con la advertencia «Dígito verificador UPC-A inválido». La API valida 12 dígitos y no el dígito verificador.
 
 ---
 
@@ -253,7 +253,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Baja |
 | Fuente | CSV línea 54 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-10 |
 
 **Qué pide o contiene la fuente**
@@ -263,7 +263,7 @@ _Pendiente._
 Aplicar `trim()` a todos los campos antes de validar. Se carga normalmente (si se quiere, con una advertencia "normalizado").
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): la carga aplica `trim()` a todos los campos antes de validar, y `Id 107` se carga normalmente.
 
 ---
 
@@ -274,7 +274,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Baja |
 | Fuente | CSV línea 62 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-09 |
 
 **Qué pide o contiene la fuente**
@@ -287,7 +287,7 @@ Sin normalizar, se crearían una categoría `lac` y una subcategoría `lac-yog` 
 Convertir los códigos a mayúsculas en la carga y en la API. Se carga normalmente.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): los códigos se pasan a mayúsculas en la carga y en la API, y `Id 108` se carga normalmente.
 
 ---
 
@@ -298,7 +298,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Media |
 | Fuente | CSV líneas 67 y 72 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-12 |
 
 **Qué pide o contiene la fuente**
@@ -311,7 +311,7 @@ Un parser hecho a mano con `split(',')` rompe estas filas.
 Usar un parser CSV real (por ejemplo `csv-parse`). Las dos filas se cargan normalmente.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): el CSV se lee con `csv-parse`, y `Id 109` e `Id 110` se cargan con sus comas y comillas.
 
 ---
 
@@ -322,7 +322,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Media |
 | Fuente | CSV línea 116 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-11 |
 
 **Qué pide o contiene la fuente**
@@ -339,7 +339,7 @@ Un parser estricto la rechaza; uno permisivo desplaza todas las columnas (el UPC
 A por simplicidad y por no inventar datos. B es defendible porque la regla es determinista; decidir según el tiempo disponible.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): `Id 118` se rechaza porque la fila tiene 10 columnas y se esperaban 9. No se reparan datos.
 
 ---
 
@@ -350,7 +350,7 @@ _Pendiente._
 | Tipo | Calidad de datos · Ambigüedad |
 | Severidad | Media |
 | Fuente | CSV línea 76; PDF §6 (lista de obligatorios) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | API-06 |
 
 **Qué pide o contiene la fuente**
@@ -367,7 +367,7 @@ Un producto sin nombre no se puede identificar en la tabla. Pero exigir la descr
 A, para respetar la lista de obligatorios del PDF, dejando la advertencia visible en el resumen.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): `Id 111` se carga con la advertencia «UpcDescription vacía», y el front muestra «(sin descripción)».
 
 ---
 
@@ -378,7 +378,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Alta |
 | Fuente | CSV línea 81; PDF §6 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | DB-03 |
 
 **Qué pide o contiene la fuente**
@@ -391,7 +391,7 @@ Viola la regla "la subcategoría debe pertenecer a la categoría indicada".
 Cuarentena por "subcategoría no pertenece a la categoría". No corregir la categoría automáticamente. Mencionar el posible duplicado con `Id 33` en el resumen.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `Id 112` se rechaza porque la subcategoría `LAC-LEC` no pertenece a la categoría `BEB`. No se corrige la categoría.
 
 ---
 
@@ -402,7 +402,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Media |
 | Fuente | CSV línea 86 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | DB-03 |
 
 **Qué pide o contiene la fuente**
@@ -419,7 +419,7 @@ La categoría es obligatoria. Se podría deducir (`LIM-PAP` solo pertenece a `LI
 A, coherente con CSV-07 (no inventar datos). Mencionar en la defensa que B es posible porque cada subcategoría tiene una sola categoría.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): `Id 113` se rechaza porque la categoría es obligatoria. No se deduce desde la subcategoría.
 
 ---
 
@@ -430,7 +430,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Media |
 | Fuente | CSV línea 91 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | — |
 
 **Qué pide o contiene la fuente**
@@ -440,7 +440,7 @@ _Pendiente._
 Cuarentena por "subcategoría obligatoria". No se puede deducir: `SNK` tiene varias subcategorías.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `Id 114` se rechaza porque la subcategoría es obligatoria.
 
 ---
 
@@ -451,7 +451,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Media |
 | Fuente | CSV línea 101 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | API-02 |
 
 **Qué pide o contiene la fuente**
@@ -464,7 +464,7 @@ _Pendiente._
 Validación estricta (por ejemplo con `date-fns` o `luxon` en modo estricto, o comparando el resultado contra los componentes originales). Cuarentena por "fecha inválida".
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `Id 115` (`2026-02-30`) se rechaza por fecha inválida; la validación comprueba que la fecha exista.
 
 ---
 
@@ -475,7 +475,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Media |
 | Fuente | CSV línea 106; PDF §4 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | API-02 |
 
 **Qué pide o contiene la fuente**
@@ -492,7 +492,7 @@ El formato oficial es ISO 8601 en UTC. Esta fecha es ambigua (¿día/mes o mes/d
 A.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): `Id 116` (`15/03/2026 10:00`) se rechaza porque no tiene el formato `YYYY-MM-DDTHH:mm:ssZ`.
 
 ---
 
@@ -503,7 +503,7 @@ _Pendiente._
 | Tipo | Calidad de datos |
 | Severidad | Baja |
 | Fuente | CSV línea 111 |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | DB-07 |
 
 **Qué pide o contiene la fuente**
@@ -520,7 +520,7 @@ Es lógicamente imposible. Si se agrega un `CHECK (updated_at >= created_at)` en
 A: la fila tiene todos los campos obligatorios válidos; la inconsistencia se reporta.
 
 **Decisión final**
-_Pendiente._
+Opción A (2026-12-01): `Id 117` se carga con la advertencia «DateAdded es posterior a UpdatedDate».
 
 ---
 
@@ -531,7 +531,7 @@ _Pendiente._
 | Tipo | Info |
 | Severidad | Info |
 | Fuente | CSV (los `Id 101` a `118` están intercalados; el `Id 100` es la última línea, la 121) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | CSV-04 |
 
 **Problema o riesgo**
@@ -541,4 +541,4 @@ La regla "gana la primera aparición" (CSV-04) depende del orden físico del arc
 Procesar en el orden del archivo y documentarlo. No ordenar por `Id`.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): las filas se procesan en el orden del archivo; por eso, ante un UPC repetido, gana la primera línea. No se ordena por `Id`.
