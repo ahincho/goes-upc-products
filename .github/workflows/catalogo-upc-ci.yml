@@ -104,6 +104,9 @@ jobs:
       # Obligatoria como el resto: en CI la telemetría va apagada.
       OTEL_SDK_DISABLED: "true"
       NODE_ENV: test
+      # Distintas de las del enunciado: las pruebas las leen de la configuración, no las asumen.
+      SEED_ADMIN_PASSWORD: ci-only-admin-password
+      SEED_MANAGER_PASSWORD: ci-only-manager-password
     steps:
       - name: checkout
         id: checkout
@@ -162,6 +165,9 @@ jobs:
       # Obligatoria como el resto: en CI la telemetría va apagada.
       OTEL_SDK_DISABLED: "true"
       NODE_ENV: production
+      # En producción se rechazan las contraseñas públicas del enunciado (SEG-09).
+      SEED_ADMIN_PASSWORD: ci-only-admin-password
+      SEED_MANAGER_PASSWORD: ci-only-manager-password
     steps:
       - name: checkout
         id: checkout

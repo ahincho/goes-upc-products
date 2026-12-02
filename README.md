@@ -40,7 +40,9 @@ Los archivos `.env` **no se versionan**: el repositorio solo incluye `.env.examp
 | `admin@prueba.local` | `Admin123!` | admin | Consultar, crear, editar y eliminar |
 | `manager@prueba.local` | `Manager123!` | manager | Solo consultar |
 
-Los crea `pnpm load`, con la contraseña guardada como hash bcrypt.
+Los crea `pnpm load`, con la contraseña guardada como hash bcrypt. Las contraseñas salen de `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD` del `.env`, que en `.env.example` traen estos valores. Con `NODE_ENV=production` la API no arranca con ellas, porque serían credenciales por defecto conocidas ([SEG-09](docs/SEGURIDAD.md)).
+
+Si ya tenías un `.env`, agrega esas dos variables desde `.env.example`: son obligatorias y sin ellas la API no arranca.
 
 ## Ejemplo de login
 
@@ -164,7 +166,9 @@ La salud tiene dos sondas con tres estados ([ADR-08](docs/ADR.md#adr-08--monitor
   - `DEGRADED` (200): cayó el collector de telemetría, y la API sigue atendiendo.
   - `DOWN` (503): no responde PostgreSQL.
 
-La API también corre como servicio del `docker-compose.yml`. Está en un perfil, así que `docker compose up -d` sigue levantando solo la base:
+La API también corre como servicio del `docker-compose.yml`. Está en un perfil, así que `docker compose up -d` sigue levantando solo la base.
+
+El servicio corre con `NODE_ENV=production`, así que antes de levantarlo hay que cambiar `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD` en el `.env` por contraseñas propias, de al menos 8 caracteres: con las del enunciado, la API no arranca y explica por qué. `pnpm load` crea los usuarios con esas contraseñas. Si ya existían, conservan la suya.
 
 ```bash
 pnpm env:init

@@ -24,7 +24,7 @@ fail() {
 # --network host: el contenedor llega a la base del job por localhost, igual que las pruebas.
 docker run -d --name "$container" --network host \
   -e DATABASE_URL -e API_PORT -e JWT_SECRET -e JWT_EXPIRES_IN -e JWT_ISSUER -e JWT_AUDIENCE \
-  -e CORS_ORIGIN -e NODE_ENV -e OTEL_SDK_DISABLED \
+  -e CORS_ORIGIN -e NODE_ENV -e OTEL_SDK_DISABLED -e SEED_ADMIN_PASSWORD -e SEED_MANAGER_PASSWORD \
   "$image" >/dev/null
 
 for _ in $(seq 1 30); do
@@ -54,6 +54,18 @@ require_header "x-frame-options: DENY"
 require_header "content-security-policy: default-src 'none'; frame-ancestors 'none'"
 if [ "$NODE_ENV" = "production" ]; then
   require_header "strict-transport-security: max-age="
+
+  # En producción, la imagen se niega a arrancar con la contraseña pública del enunciado (SEG-09).
+  set +e
+  refused="$(docker run --rm --network host \
+    -e DATABASE_URL -e API_PORT -e JWT_SECRET -e JWT_EXPIRES_IN -e JWT_ISSUER -e JWT_AUDIENCE \
+    -e CORS_ORIGIN -e NODE_ENV -e OTEL_SDK_DISABLED -e SEED_MANAGER_PASSWORD \
+    -e SEED_ADMIN_PASSWORD='Admin123!' "$image" 2>&1)"
+  refused_exit=$?
+  set -e
+  [ "$refused_exit" -ne 0 ] || fail "La imagen arrancó en producción con la contraseña pública del administrador"
+  grep -q "SEED_ADMIN_PASSWORD no puede ser una contraseña pública del enunciado" <<<"$refused" \
+    || fail "La imagen no explicó por qué rechazó la contraseña pública: $refused"
 fi
 
-echo "Imagen de la API verificada: migra, arranca como $user sin poder escribir su código y responde /health con las cabeceras de seguridad."
+echo "Imagen de la API verificada: migra, arranca como $user sin poder escribir su código, responde /health con las cabeceras de seguridad y, en producción, rechaza las contraseñas públicas."

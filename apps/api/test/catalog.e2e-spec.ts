@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -6,6 +7,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { DEFAULT_CSV_FILE } from '../src/config/env.paths.js';
+import type { Env } from '../src/config/env.validation.js';
 import { CatalogImportService } from '../src/import/catalog-import.service.js';
 
 /*
@@ -18,6 +20,9 @@ const TEST_UPC = '999999999993';
 let app: INestApplication<App>;
 let adminCookie: string;
 let managerCookie: string;
+// Las contraseñas semilla vienen de la configuración (SEG-09), igual que en la carga.
+let adminPassword: string;
+let managerPassword: string;
 
 const api = () => request(app.getHttpServer());
 
@@ -45,11 +50,14 @@ beforeAll(async () => {
 
   const dataSource = app.get(DataSource);
   await dataSource.runMigrations();
-  await new CatalogImportService(dataSource).run(DEFAULT_CSV_FILE);
+  await app.get(CatalogImportService).run(DEFAULT_CSV_FILE);
   await dataSource.query('DELETE FROM products WHERE upc_code = $1', [TEST_UPC]);
 
-  adminCookie = await login('admin@prueba.local', 'Admin123!');
-  managerCookie = await login('manager@prueba.local', 'Manager123!');
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+  adminPassword = config.get('SEED_ADMIN_PASSWORD', { infer: true });
+  managerPassword = config.get('SEED_MANAGER_PASSWORD', { infer: true });
+  adminCookie = await login('admin@prueba.local', adminPassword);
+  managerCookie = await login('manager@prueba.local', managerPassword);
 });
 
 afterAll(async () => {
@@ -59,7 +67,7 @@ afterAll(async () => {
 
 describe('authentication (HU-03)', () => {
   it('sets an httpOnly SameSite=Strict cookie and never returns the token in the body (SEC-05)', async () => {
-    const response = await api().post('/auth/login').send({ username: 'admin@prueba.local', password: 'Admin123!' }).expect(200);
+    const response = await api().post('/auth/login').send({ username: 'admin@prueba.local', password: adminPassword }).expect(200);
     expect(response.body).toEqual({ user: { id: expect.any(Number), username: 'admin@prueba.local', role: 'admin' }, expiresIn: expect.any(Number) });
     const cookie = ([] as string[]).concat(response.headers['set-cookie'] ?? []).join(';');
     expect(cookie).toMatch(/catalogo_session=/);
@@ -77,7 +85,7 @@ describe('authentication (HU-03)', () => {
   });
 
   it('has no GET login with the password in the URL (SEC-02)', async () => {
-    await api().get('/auth/login').query({ username: 'admin@prueba.local', password: 'Admin123!' }).expect(404);
+    await api().get('/auth/login').query({ username: 'admin@prueba.local', password: adminPassword }).expect(404);
   });
 
   it('answers 401 without a session or with a forged one (CA3)', async () => {
@@ -92,13 +100,13 @@ describe('authentication (HU-03)', () => {
 
   // Cada prueba de cierre usa su propia sesión: cerrar la de adminCookie la revocaría para el resto.
   it('clears the cookie on logout (CA6)', async () => {
-    const session = await login('admin@prueba.local', 'Admin123!');
+    const session = await login('admin@prueba.local', adminPassword);
     const response = await api().post('/auth/logout').set('Cookie', session).expect(204);
     expect(([] as string[]).concat(response.headers['set-cookie'] ?? []).join(';')).toMatch(/catalogo_session=;/);
   });
 
   it('revokes the session on logout: a copy of the cookie stops working before it expires (OWASP A07)', async () => {
-    const session = await login('admin@prueba.local', 'Admin123!');
+    const session = await login('admin@prueba.local', adminPassword);
     await api().get('/auth/me').set('Cookie', session).expect(200);
     await api().post('/auth/logout').set('Cookie', session).expect(204);
 
@@ -108,14 +116,14 @@ describe('authentication (HU-03)', () => {
   });
 
   it('revokes only that session: other sessions of the same user keep working', async () => {
-    const closed = await login('admin@prueba.local', 'Admin123!');
-    const other = await login('admin@prueba.local', 'Admin123!');
+    const closed = await login('admin@prueba.local', adminPassword);
+    const other = await login('admin@prueba.local', adminPassword);
     await api().post('/auth/logout').set('Cookie', closed).expect(204);
     await api().get('/auth/me').set('Cookie', other).expect(200);
   });
 
   it('answers 204 to a repeated logout or one without a session', async () => {
-    const session = await login('admin@prueba.local', 'Admin123!');
+    const session = await login('admin@prueba.local', adminPassword);
     await api().post('/auth/logout').set('Cookie', session).expect(204);
     await api().post('/auth/logout').set('Cookie', session).expect(204);
     await api().post('/auth/logout').expect(204);

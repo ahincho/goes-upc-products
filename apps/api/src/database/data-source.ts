@@ -8,6 +8,7 @@ import { buildDataSourceOptions } from './data-source.options.js';
 // Las variables ya definidas en el entorno tienen prioridad: loadEnvFile no las sobrescribe.
 if (existsSync(ROOT_ENV_FILE)) process.loadEnvFile(ROOT_ENV_FILE);
 
-const env = validateEnv(process.env);
+/** La configuración ya validada, que también usa `pnpm load`. */
+export const env = validateEnv(process.env);
 
 export default new DataSource(buildDataSourceOptions(env.DATABASE_URL));
