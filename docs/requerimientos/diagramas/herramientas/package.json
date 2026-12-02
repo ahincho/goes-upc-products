@@ -1,0 +1,14 @@
+{
+  "name": "diagramas-herramientas",
+  "private": true,
+  "description": "Conversión de diagramas del MCP de Excalidraw a .excalidraw y exportación a SVG",
+  "scripts": {
+    "convertir": "node convertir-todos.js",
+    "exportar": "node excalidraw-export.js",
+    "diagramas": "node convertir-todos.js --exportar"
+  },
+  "devDependencies": {
+    "@excalidraw/utils": "0.1.2",
+    "puppeteer-core": "24.43.1"
+  }
+}

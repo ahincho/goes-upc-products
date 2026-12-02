@@ -79,7 +79,7 @@ Opción A (2026-12-01): se mantiene `postgres:16-alpine` del compose entregado. 
 | Tipo | Info |
 | Severidad | Alta |
 | Fuente | Correo (enviado a las 8:56 a. m. hora de El Salvador, 9:56 a. m. hora de Perú); PDF portada |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | — |
 
 **Qué pide o contiene la fuente**
@@ -94,7 +94,7 @@ Opción A (2026-12-01): se mantiene `postgres:16-alpine` del compose entregado. 
 - Cuidado: la fecha de un commit la pone tu máquina, pero el evaluador puede comparar con la fecha del push. No conviene hacer push después de la hora límite.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): el límite es 04:00 UTC del 2 de diciembre (10:00 p. m. de El Salvador, 11:00 p. m. de Perú). El repositorio es público y se probó desde un clon limpio antes de enviarlo.
 
 ---
 
@@ -105,7 +105,7 @@ _Pendiente._
 | Tipo | Entorno |
 | Severidad | Media |
 | Fuente | PDF §2 (puertos 5432, 3000, 3001, 8080); PDF §10 (README y `.env`) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | ENV-01, ENV-02, SEC-12, API-05 |
 
 **Qué pide o contiene la fuente**
@@ -118,7 +118,7 @@ README con los pasos para levantar la base de datos, la API y el front, ejecutar
 - Probar el README desde cero (clonar en otra carpeta y seguir los pasos) antes de entregar.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): scripts en la raíz (`env:init`, `db:up`, `db:migrate`, `load`, `dev`, `test`), puertos por defecto configurables en `.env` y ejemplo de login con curl. Se probó el README desde un clon limpio, y así apareció que `corepack enable` no existe en Node 25 o superior; el README ya lo indica.
 
 ---
 
@@ -129,7 +129,7 @@ _Pendiente._
 | Tipo | Info |
 | Severidad | Baja |
 | Fuente | Paquete entregado (`PruebaTecnica_Productos_UPC.pdf`) |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | — |
 
 **Problema o riesgo**
@@ -139,7 +139,7 @@ El PDF es material del proceso de selección; subirlo a un repositorio público 
 Excluirlo con `.gitignore` y, si hace falta, citar en el README solo las historias de usuario por su código (HU-01…HU-04).
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): `take-home/` y `*.pdf` están en `.gitignore`. El README cita las historias solo por su código.
 
 ---
 
@@ -150,7 +150,7 @@ _Pendiente._
 | Tipo | Info |
 | Severidad | Info |
 | Fuente | Correo ("las historias de usuario están redactadas por un Product Owner (perfil no técnico)"; "Lo que evaluamos es tu criterio") |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | Todas |
 
 **Propuesta**
@@ -159,4 +159,67 @@ _Pendiente._
 - Preparar la defensa con las observaciones Críticas y Altas: son las preguntas más probables.
 
 **Decisión final**
-_Pendiente._
+Según la propuesta (2026-12-01): cada desviación del PDF está en «Supuestos y decisiones» del README, las de arquitectura en el ADR, y el uso de IA en `ia/` (prompts, planes y qué se aceptó, modificó o descartó).
+
+---
+
+### ENV-07 · HU-E1 pide pruebas con Jest; el proyecto usa Vitest
+
+| Campo | Valor |
+|---|---|
+| Tipo | Contradicción |
+| Severidad | Media |
+| Fuente | HU-E1 ("Pruebas con Jest ejecutables con un comando documentado"); ADR-13; ADR-14 |
+| Estado | Decidida |
+| Relacionada con | ADR-13, ADR-14 |
+
+**Qué pide o contiene la fuente**
+El criterio de aceptación de HU-E1 nombra Jest de forma literal. ADR-13 eligió Vitest porque NestJS 12 genera proyectos ESM con Vitest, y Jest sobre ESM exige `--experimental-vm-modules` y configuración extra.
+
+**Problema o riesgo**
+Es la única desviación del PDF que puede costar puntos sin una razón de seguridad o de integridad de datos detrás: un evaluador que revise HU-E1 al pie de la letra puede marcarla como no cumplida. Los extras valen el 10 % de la nota.
+
+**Opciones**
+- **A.** Cambiar a Jest (por ejemplo con `@swc/jest` y `--experimental-vm-modules`).
+- **B.** Mantener Vitest y justificarlo en "Supuestos y decisiones": misma API (`describe`, `it`, `expect`), es el runner por defecto de NestJS 12 y las pruebas cubren lo que pide HU-E1.
+- **C.** B, y nombrar los archivos y los `describe` igual que en Jest para que la equivalencia sea evidente en la defensa.
+
+**Propuesta**
+C. Cambiar de runner a pocas horas de la entrega arriesga romper lo que ya funciona; lo que el criterio busca (pruebas de obligatorios, UPC único, login y permisos por rol, con un comando documentado) se cumple igual. Conviene que el README lo diga en la primera línea de la sección de pruebas, no solo en el ADR.
+
+**Impacto en la evaluación**
+El evaluador corre `pnpm test` y ve las cuatro reglas cubiertas. La desviación queda explicada antes de que la pregunte.
+
+**Decisión final**
+2026-12-01: se usa Vitest, el runner que genera NestJS 12 (ADR-13). La API de pruebas es la misma de Jest; la desviación está en el README.
+
+---
+
+### ENV-08 · HU-E2 exige la API como servicio del `docker-compose.yml`
+
+| Campo | Valor |
+|---|---|
+| Tipo | Entorno |
+| Severidad | Media |
+| Fuente | HU-E2 ("Usado como healthcheck en docker-compose"); README del paquete ("Puedes copiar este docker-compose.yml a tu repositorio y extenderlo"); `.env.example` (`DATABASE_URL` con `localhost`) |
+| Estado | Decidida |
+| Relacionada con | ENV-02, ENV-04, API-09; ADR-08; CU-10 |
+
+**Qué pide o contiene la fuente**
+El segundo criterio de HU-E2 pide usar `/health` como healthcheck en el compose. El compose entregado solo tiene `db` y `adminer`.
+
+**Problema o riesgo**
+Sin un servicio `api` en el compose, ese criterio no se puede cumplir: el healthcheck solo se ejecutaría a mano. Agregarlo implica un `Dockerfile` de la API y que, dentro de la red de Docker, la API se conecte a `db:5432` y no a `localhost:5432` como dice el `DATABASE_URL` del `.env.example`.
+
+**Opciones**
+- **A.** Agregar el servicio `api` con un `Dockerfile` multi-etapa, `depends_on: db: condition: service_healthy`, `DATABASE_URL` con el host `db` y `healthcheck` con `wget -qO- http://localhost:3000/health`. Ponerlo en un perfil (`--profile app`) para que `docker compose up -d` siga levantando solo la base, como dice el README entregado.
+- **B.** No agregarlo y dejar `/health` para uso manual (HU-E2 queda incompleta).
+
+**Propuesta**
+A con perfil, si el tiempo alcanza después de HU-E1. El perfil mantiene intacto el flujo del README entregado y el de desarrollo (`pnpm dev` contra la base del compose).
+
+**Impacto en la evaluación**
+`docker compose --profile app up -d` y `docker compose ps` muestran la API como `healthy`.
+
+**Decisión final**
+2026-12-01: opción A. Servicio `api` en el `docker-compose.yml`, en el perfil `app`, con `/health` como healthcheck; verificado con `docker compose --profile app up -d --build` (la API queda `healthy`).

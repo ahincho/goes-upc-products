@@ -6,6 +6,7 @@
 |---|---|
 | Claude Code (app de escritorio, modelo Claude Opus 5.5) | Dos hilos: uno de diseño y alcance (prompt 00) y uno de desarrollo (prompt 01 en adelante). Análisis del alcance, revisión del ADR, scaffolding del monorepo, implementación asistida |
 | Skill de diseño Impeccable | Revisión y pulido del front ([prompt 09](prompts/09-pulido-del-diseno.md)) |
+| Skills de diseño de Emil Kowalski, Taste y Web Design Guidelines, y las referencias de Awesome Design | Instaladas para el front en el hilo de diseño ([prompt 00](prompts/00-diseno-y-alcance.md), sección 8); Taste solo se activa a mano |
 | Plugin de Postman y Postman CLI 1.76.0 | Colección v3 versionada en `postman/`, su lint y su ejecución ([prompt 11](prompts/11-coleccion-de-postman.md)) |
 
 ## Cómo se usó
@@ -59,3 +60,6 @@ Las filas marcadas como reemplazadas se conservan para mostrar cómo cambió la 
 | 15 | Guardar el emisor y la audiencia del JWT en un secreto (mi pedido) | **Modificada** | La IA mostró que viajan legibles en cada token: son configuración, no secretos. Quedaron como variables de entorno obligatorias y validadas ([prompt 10](prompts/10-emisor-y-audiencia-del-jwt.md)) |
 | 16 | Crear la estructura de Postman con `postman init` | **Descartada** | Abre una sesión de agente en Postman, que equivale a crear una cuenta. La estructura v3 se escribió a mano y se valida con `postman collection lint` ([prompt 11](prompts/11-coleccion-de-postman.md)) |
 | 17 | Mejoras tomadas de un proyecto anterior: cabecera `Location`, archivo `.http` o colección de Postman, y Swagger | **Modificada** | Elegí solo la colección de Postman, que además prueba el contrato. El resto no se aplicó por el plazo ([prompt 10](prompts/10-emisor-y-audiencia-del-jwt.md)) |
+| 18 | Instalar Impeccable con su motor y el hook (lo propone su lanzador) | **Modificada** | Decidí dejarla sin el motor ni el hook: el lanzador descarga un binario y cambia la configuración local ([prompt 00](prompts/00-diseno-y-alcance.md), sección 8) |
+| 19 | Explicar cada desviación del PDF con la necesidad del negocio que hay detrás, y reunir en un documento las decisiones que le tocan al Product Owner | Aceptada | Las historias las escribió un PO no técnico: decir por qué no se hizo algo no basta, hay que mostrar cómo se cubre lo que necesitaba ([preguntas para el PO](../docs/requerimientos/preguntas-para-el-po.md)) |
+| 20 | Restablecer la contraseña con `--password` en la línea de comandos (CU-11, primera versión) | **Descartada** | La contraseña quedaría en el historial del shell. Al hilo de desarrollo se le pidió que el comando genere una temporal y la muestre una sola vez |
