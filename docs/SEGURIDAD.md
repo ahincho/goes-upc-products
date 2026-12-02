@@ -4,24 +4,25 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 
 - **Referencia:** [OWASP Top 10:2025](https://owasp.org/Top10/).
 - **Primera revisión y verificación del estado:** 2026-12-01, sobre `main` en `3e90151`. Cada estado se comprobó leyendo el código de ese commit y, cuando se indica, con una prueba o una corrida del CI; no se dio por resuelto nada solo porque un PR lo decía.
+- **Última actualización:** 2026-12-01, sobre `main` en `868a86d`: SEG-13 resuelto.
 
 ## Resumen
 
 | Estado | Cantidad | Hallazgos |
 |---|---|---|
-| Resuelto | 8 | SEG-01 a SEG-08 |
-| Abierto | 6 | SEG-09, SEG-10, SEG-12, SEG-13, SEG-17, SEG-19 |
+| Resuelto | 9 | SEG-01 a SEG-08, SEG-13 |
+| Abierto | 5 | SEG-09, SEG-10, SEG-12, SEG-17, SEG-19 |
 | Parcial | 1 | SEG-11 |
 | Aceptado | 4 | SEG-14, SEG-15, SEG-16, SEG-18 |
 
-**Para resolver primero:** SEG-13 (Grafana administrable sin credenciales desde la red) y SEG-09 (usuarios con contraseña pública si se despliega).
+**Para resolver primero:** SEG-09 (usuarios con contraseña pública si se despliega) y SEG-19 (protección de `main`, sin código).
 
 ## Hallazgos
 
 | ID | OWASP | Hallazgo | Severidad | Estado | Dónde se resolvió o cómo se verifica |
 |---|---|---|---|---|---|
 | SEG-01 | A02 | Sin cabeceras de seguridad en la API ni en el front; los dos anunciaban `X-Powered-By` | Alta | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12). e2e `security headers` y prueba de humo de la imagen en el CI |
-| SEG-02 | A02 | Postgres, Adminer y la API publicados en todas las interfaces, con la contraseña de ejemplo | Alta | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12): `127.0.0.1` en el compose. Los servicios agregados después están en SEG-13 |
+| SEG-02 | A02 | Postgres, Adminer y la API publicados en todas las interfaces, con la contraseña de ejemplo | Alta | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12): `127.0.0.1` en el compose. Los servicios de observabilidad agregados después se cubrieron en SEG-13 |
 | SEG-03 | A02 | La imagen de la API corría como root y con las herramientas de desarrollo | Media | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12). La prueba de humo del CI falla si corre como root o puede escribir su código |
 | SEG-04 | A03 | Sin CI: nada corría pruebas, auditoría ni análisis en un PR | Alta | Resuelto | [PR #14](https://github.com/ahincho/goes-upc-products/pull/14): CI, CodeQL, Dependabot y `pnpm audit`. Ruleset `main-required-checks` con 6 checks requeridos |
 | SEG-05 | A05 | `/login?motivo=` mostraba cualquier texto de la URL (inyección de contenido) | Baja | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12): la URL lleva un código que se traduce a un texto fijo |
@@ -32,7 +33,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 | SEG-10 | A07 | Límite de intentos de login solo por IP, sin `trust proxy` ni bloqueo por cuenta | Media | Abierto | `auth/auth.module.ts`: `ThrottlerModule`, 10 por minuto por IP, solo en el login |
 | SEG-11 | A09 | Sin eventos de seguridad: quién inició o cerró sesión, desde qué IP, quién borró un producto | Media | Parcial | Desde el [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) hay logs HTTP con `requestId` y redacción de cookies y credenciales; el 401 del login se registra sin usuario ni IP |
 | SEG-12 | A06 | `GET /products` devuelve todo el catálogo, sin paginación ni límite | Media | Abierto | `catalog/catalog.service.ts`, `listProducts()`. Relacionado con API-07 |
-| SEG-13 | A01 · A02 | Grafana acepta acceso anónimo **con rol Admin** y está publicado en `0.0.0.0:3300`; el collector, en `0.0.0.0:4318` | Alta | Abierto | Verificado contra el contenedor: `/api/admin/settings` y `/api/datasources` responden 200 sin credenciales |
+| SEG-13 | A01 · A02 | Grafana aceptaba acceso anónimo **con rol Admin** y estaba publicado en `0.0.0.0:3300`; el collector, en `0.0.0.0:4318` | Alta | Resuelto | [PR #24](https://github.com/ahincho/goes-upc-products/pull/24): puertos en `127.0.0.1` y rol anónimo `Viewer`. El paso `check-compose-exposure` del CI falla si vuelve |
 | SEG-14 | A02 | `autoheal` monta el socket de Docker, que equivale a control total del host | Media | Aceptado | Documentado en el compose: solo local, perfil `app`. En producción lo hace el orquestador (ADR-08) |
 | SEG-15 | A05 | La CSP del front permite scripts inline (`'unsafe-inline'`, sin nonces) | Baja | Aceptado | `apps/web/next.config.ts`. Una CSP con nonces exige render dinámico |
 | SEG-16 | A02 | El compose conserva valores por defecto (`prueba123`) para la base | Baja | Aceptado | Es el compose entregado con la prueba; mitigado por SEG-02 |
@@ -46,31 +47,12 @@ Cada hallazgo abierto trae una o dos formas de resolverlo. La **recomendada** va
 
 | Prioridad | Hallazgo | Recomendada | Esfuerzo |
 |---|---|---|---|
-| 1 | SEG-13 Grafana | Puertos en `127.0.0.1` y rol anónimo `Viewer` | Compose, minutos |
-| 2 | SEG-09 Usuarios semilla | Contraseñas desde variables de entorno en producción | API y `.env.example`, horas |
-| 3 | SEG-19 Ruleset | Bloquear force-push y borrado | Configuración de GitHub, minutos |
-| 4 | SEG-10 Límite de login | Segundo límite por cuenta y `trust proxy` configurable | API, horas |
-| 5 | SEG-11 Eventos de seguridad | Log estructurado `security.*` | API, horas |
-| 6 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
-| 7 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
-
-### SEG-13 · Grafana administrable sin credenciales desde la red
-
-La imagen `grafana/otel-lgtm` activa por defecto `GF_AUTH_ANONYMOUS_ENABLED=true` con `GF_AUTH_ANONYMOUS_ORG_ROLE=Admin` (lo hace el `run-grafana.sh` de la imagen). Además, el compose publica Grafana (`3300`) y el collector (`4318`) en todas las interfaces. Con `docker compose --profile observability up`, cualquiera en la misma red puede:
-
-- leer los logs y trazas de la API;
-- cambiar fuentes de datos, usuarios o configuración;
-- inyectar telemetría falsa en el collector.
-
-- **Opción A (recomendada):**
-  - Publicar `127.0.0.1:3300:3000` y `127.0.0.1:4318:4318`, como el resto de los servicios. El puerto del collector se mantiene porque `pnpm dev` exporta a `localhost:4318`. La API en contenedor usa la red interna y no lo necesita.
-  - Poner `GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer`. El dashboard sigue abriendo sin login, pero ya no se puede administrar Grafana.
-  - **Cómo se verifica:** sin credenciales, `/api/admin/settings` responde 403, y desde otra máquina los dos puertos rechazan la conexión.
-  - Se puede agregar al CI con un `docker compose config` que falle si algún puerto no lleva `127.0.0.1`.
-- **Opción B:**
-  - Desactivar el acceso anónimo (`GF_AUTH_ANONYMOUS_ENABLED=false`).
-  - Tomar la contraseña del administrador de una variable obligatoria del `.env` (`GF_SECURITY_ADMIN_PASSWORD`).
-  - Es más estricto, pero obliga a iniciar sesión para ver el dashboard de la demo.
+| 1 | SEG-09 Usuarios semilla | Contraseñas desde variables de entorno en producción | API y `.env.example`, horas |
+| 2 | SEG-19 Ruleset | Bloquear force-push y borrado | Configuración de GitHub, minutos |
+| 3 | SEG-10 Límite de login | Segundo límite por cuenta y `trust proxy` configurable | API, horas |
+| 4 | SEG-11 Eventos de seguridad | Log estructurado `security.*` | API, horas |
+| 5 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
+| 6 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
 
 ### SEG-09 · Usuarios semilla con contraseña pública
 
@@ -157,6 +139,23 @@ El ruleset `main-required-checks` exige los 6 checks, pero no impide un force-pu
 - **Opción A (recomendada):** agregar al mismo ruleset las reglas `non_fast_forward` y `deletion`. Es configuración del repositorio, sin código: un `gh api` sobre el ruleset.
 - **Opción B:** además, la regla `pull_request` sin aprobaciones obligatorias. Así nadie puede empujar directo a `main`, sin bloquear a un único desarrollador. Exigir la rama al día (`strict`) es opcional: obliga a actualizar cada PR cuando entra otro.
 
+## Resueltos después de la revisión
+
+### SEG-13 · Grafana administrable sin credenciales desde la red
+
+La imagen `grafana/otel-lgtm` activa por defecto el acceso anónimo con rol `Admin` (lo hace el `run-grafana.sh` de la imagen), y el compose publicaba Grafana (`3300`) y el collector (`4318`) en todas las interfaces. Con el perfil `observability` levantado, cualquiera en la misma red podía administrar Grafana, leer los logs y trazas de la API e inyectar telemetría falsa.
+
+- **Cómo se resolvió** ([PR #24](https://github.com/ahincho/goes-upc-products/pull/24), opción A):
+  - Los dos puertos se publican en `127.0.0.1`. El del collector se mantiene porque `pnpm dev` exporta a `localhost:4318`.
+  - `GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer`: el dashboard abre sin login, pero Grafana no se puede administrar.
+- **Cómo se verificó:** con la imagen `grafana/otel-lgtm:0.35.0` y `Viewer`, sin credenciales:
+  - `/api/admin/settings` responde 403;
+  - crear una fuente de datos responde 403;
+  - los dashboards siguen abriendo.
+- **Qué impide que vuelva:** `scripts/ci/check-compose-exposure.sh`, en el job `api-image`. Falla si un puerto del compose sale de `127.0.0.1` o si Grafana vuelve a dar acceso anónimo `Admin`. Sobre el compose anterior detecta los tres problemas.
+- **Descartada, la opción B:** quitar el acceso anónimo y pedir una contraseña de administrador. Es más estricta, pero obliga a iniciar sesión para ver el dashboard de la demo; con los puertos solo en local, `Viewer` basta.
+- **Contenedores ya creados:** no cambian solos. Se recrean con `docker compose --profile observability up -d`, lo que borra la telemetría guardada.
+
 ## Controles verificados
 
 Lo que se revisó y está bien, para no volver a revisarlo sin motivo:
@@ -166,6 +165,7 @@ Lo que se revisó y está bien, para no volver a revisarlo sin motivo:
 | A01 | Toda ruta exige sesión salvo `@Public()`, y sin `@Can()` se deniega; el rol se lee de la base en cada petición | `app.module.ts`, `catalog.policies.ts`, `cookie-jwt.provider.ts` |
 | A01 | CORS solo para `CORS_ORIGIN`, con credenciales | `app.setup.ts` |
 | A02 | Toda variable de entorno es obligatoria y se valida al arrancar | `config/env.validation.ts` |
+| A02 | El compose solo publica puertos en `127.0.0.1` y Grafana no es administrable sin login; el CI lo comprueba | `scripts/ci/check-compose-exposure.sh` |
 | A04 | Contraseñas con bcrypt (costo 10); JWT HS256 con secreto del servidor de al menos 32 bytes, emisor, audiencia y expiración | `auth/`, `config/env.validation.ts` |
 | A05 | SQL siempre parametrizado; validación que rechaza campos no declarados; React escapa todo lo que muestra | `catalog-import.service.ts`, `common/validation.pipe.ts` |
 | A07 | Cookie `HttpOnly`, `SameSite=Strict` y `Secure` en producción; mismo mensaje y mismo tiempo para usuario inexistente y contraseña incorrecta | `auth/session-cookie.ts`, `auth/auth.service.ts` |
