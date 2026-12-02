@@ -4,17 +4,18 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 
 - **Referencia:** [OWASP Top 10:2025](https://owasp.org/Top10/).
 - **Primera revisión y verificación del estado:** 2026-12-01, sobre `main` en `3e90151`. Cada estado se comprobó leyendo el código de ese commit y, cuando se indica, con una prueba o una corrida del CI; no se dio por resuelto nada solo porque un PR lo decía.
+- **Actualización:** 2026-12-02, sobre `main` en `868a86d`: SEG-13 resuelto en el [PR #24](https://github.com/ahincho/goes-upc-products/pull/24).
 
 ## Resumen
 
 | Estado | Cantidad | Hallazgos |
 |---|---|---|
-| Resuelto | 8 | SEG-01 a SEG-08 |
-| Abierto | 6 | SEG-09, SEG-10, SEG-12, SEG-13, SEG-17, SEG-19 |
+| Resuelto | 9 | SEG-01 a SEG-08 y SEG-13 |
+| Abierto | 5 | SEG-09, SEG-10, SEG-12, SEG-17, SEG-19 |
 | Parcial | 1 | SEG-11 |
 | Aceptado | 4 | SEG-14, SEG-15, SEG-16, SEG-18 |
 
-**Para resolver primero:** SEG-13 (Grafana administrable sin credenciales desde la red) y SEG-09 (usuarios con contraseña pública si se despliega).
+**Para resolver primero:** SEG-09 (usuarios con contraseña pública si se despliega) y SEG-19 (protección de `main`).
 
 ## Hallazgos
 
@@ -32,7 +33,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 | SEG-10 | A07 | Límite de intentos de login solo por IP, sin `trust proxy` ni bloqueo por cuenta | Media | Abierto | `auth/auth.module.ts`: `ThrottlerModule`, 10 por minuto por IP, solo en el login |
 | SEG-11 | A09 | Sin eventos de seguridad: quién inició o cerró sesión, desde qué IP, quién borró un producto | Media | Parcial | Desde el [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) hay logs HTTP con `requestId` y redacción de cookies y credenciales; el 401 del login se registra sin usuario ni IP |
 | SEG-12 | A06 | `GET /products` devuelve todo el catálogo, sin paginación ni límite | Media | Abierto | `catalog/catalog.service.ts`, `listProducts()`. Relacionado con API-07 |
-| SEG-13 | A01 · A02 | Grafana acepta acceso anónimo **con rol Admin** y está publicado en `0.0.0.0:3300`; el collector, en `0.0.0.0:4318` | Alta | Abierto | Verificado contra el contenedor: `/api/admin/settings` y `/api/datasources` responden 200 sin credenciales |
+| SEG-13 | A01 · A02 | Grafana aceptaba acceso anónimo **con rol Admin** y estaba publicado en `0.0.0.0:3300`; el collector, en `0.0.0.0:4318` | Alta | Resuelto | [PR #24](https://github.com/ahincho/goes-upc-products/pull/24): los dos puertos en `127.0.0.1` y rol anónimo `Viewer`. El paso `check-compose-exposure` del CI falla si vuelve a pasar |
 | SEG-14 | A02 | `autoheal` monta el socket de Docker, que equivale a control total del host | Media | Aceptado | Documentado en el compose: solo local, perfil `app`. En producción lo hace el orquestador (ADR-08) |
 | SEG-15 | A05 | La CSP del front permite scripts inline (`'unsafe-inline'`, sin nonces) | Baja | Aceptado | `apps/web/next.config.ts`. Una CSP con nonces exige render dinámico |
 | SEG-16 | A02 | El compose conserva valores por defecto (`prueba123`) para la base | Baja | Aceptado | Es el compose entregado con la prueba; mitigado por SEG-02 |
@@ -46,15 +47,16 @@ Cada hallazgo abierto trae una o dos formas de resolverlo. La **recomendada** va
 
 | Prioridad | Hallazgo | Recomendada | Esfuerzo |
 |---|---|---|---|
-| 1 | SEG-13 Grafana | Puertos en `127.0.0.1` y rol anónimo `Viewer` | Compose, minutos |
-| 2 | SEG-09 Usuarios semilla | Contraseñas desde variables de entorno en producción | API y `.env.example`, horas |
-| 3 | SEG-19 Ruleset | Bloquear force-push y borrado | Configuración de GitHub, minutos |
-| 4 | SEG-10 Límite de login | Segundo límite por cuenta y `trust proxy` configurable | API, horas |
-| 5 | SEG-11 Eventos de seguridad | Log estructurado `security.*` | API, horas |
-| 6 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
-| 7 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
+| 1 | SEG-09 Usuarios semilla | Contraseñas desde variables de entorno en producción | API y `.env.example`, horas |
+| 2 | SEG-19 Ruleset | Bloquear force-push y borrado | Configuración de GitHub, minutos |
+| 3 | SEG-10 Límite de login | Segundo límite por cuenta y `trust proxy` configurable | API, horas |
+| 4 | SEG-11 Eventos de seguridad | Log estructurado `security.*` | API, horas |
+| 5 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
+| 6 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
 
 ### SEG-13 · Grafana administrable sin credenciales desde la red
+
+**Resuelto** en el [PR #24](https://github.com/ahincho/goes-upc-products/pull/24) con la opción A, más el control en el CI. Se conserva el análisis.
 
 La imagen `grafana/otel-lgtm` activa por defecto `GF_AUTH_ANONYMOUS_ENABLED=true` con `GF_AUTH_ANONYMOUS_ORG_ROLE=Admin` (lo hace el `run-grafana.sh` de la imagen). Además, el compose publica Grafana (`3300`) y el collector (`4318`) en todas las interfaces. Con `docker compose --profile observability up`, cualquiera en la misma red puede:
 
