@@ -193,7 +193,9 @@ pnpm dev
 
 Grafana y el collector se publican solo en `127.0.0.1`. Sin sesión, Grafana muestra los dashboards en modo lectura. Para _Explore_ o para editar, entra como `admin` con la contraseña de `GRAFANA_ADMIN_PASSWORD` del `.env`. Si esa variable falta, Grafana no arranca y su log dice por qué.
 
-- **Persistencia:** las métricas, los logs, las trazas y la base de Grafana viven en el volumen `lgtm-data`, así que sobreviven a recrear el contenedor. `docker compose --profile observability down -v` los borra.
+- **Persistencia:** las métricas, los logs, las trazas y la base de Grafana viven en el volumen `lgtm-data`, así que sobreviven a recrear el contenedor.
+  - Las métricas y las trazas se guardan 7 días; los logs, hasta borrar el volumen.
+  - `docker compose --profile observability down -v` borra el volumen.
 - **Cambiar la contraseña:** solo se aplica al crear el volumen. Para cambiarla después, borra el volumen o ejecuta `docker exec -e GF_PATHS_DATA=/data/grafana/data prueba-upc-lgtm /otel-lgtm/grafana/bin/grafana cli --homepath /otel-lgtm/grafana admin reset-admin-password <nueva>`. Sin `GF_PATHS_DATA`, el comando dice que cambió la contraseña, pero la cambia en otra base.
 - **Estado del collector:** `curl http://127.0.0.1:13133/` responde 200 si está listo.
 
@@ -201,7 +203,7 @@ El dashboard **Catálogo de Productos UPC** (`http://localhost:3300/d/catalogo-u
 
 Para explorar en Grafana, _Explore_:
 
-- **Tempo:** la traza de cada petición, como `GET /products/:id`, con sus consultas a PostgreSQL.
+- **Tempo:** la traza de cada petición, desde el navegador (`catalogo-web-browser`) hasta la API (`catalogo-api`) y sus consultas a PostgreSQL. Por ejemplo, `GET /products/:id`.
 - **Loki:** los logs con `service_name="catalogo-api"`; cada línea trae su `trace_id`.
 - **Prometheus:** `http_server_request_duration_seconds` por `http_route` y código de respuesta.
 
@@ -216,6 +218,9 @@ Las alertas y su envío por correo están versionados en `infra/grafana/provisio
 | API degradada | Readiness `DEGRADED` durante 5 minutos | warning |
 | Respuestas 5xx por encima del 5 % | Durante 5 minutos | critical |
 | Latencia p95 por encima de 1 s | Durante 10 minutos | warning |
+| LCP p75 por encima de 2,5 s | En los últimos 30 minutos, durante 15 minutos | warning |
+| INP p75 por encima de 200 ms | En los últimos 30 minutos, durante 15 minutos | warning |
+| Errores de JavaScript en el navegador | Más de 5 en 10 minutos, durante 5 minutos | warning |
 
 Cada alerta envía un correo cuando se dispara y otro cuando se resuelve. Si sigue activa, lo repite cada 4 horas. Si el collector se cae, la API no puede enviar nada: se dispara solo la alerta del collector y no una falsa de API caída.
 

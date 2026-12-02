@@ -266,10 +266,16 @@ Se necesita poder diagnosticar errores y auditar operaciones. El PDF describe "u
 - **Qué se mide en el navegador:** Web Vitals (TTFB, FCP, LCP, INP y CLS, con `useReportWebVitals` de Next.js), páginas vistas, latencia y estado de cada llamada a la API vista desde el cliente (incluye la red, que la métrica del servidor no ve; estado 0 = sin conexión) y errores de JavaScript no capturados.
 - **`/api/telemetry` es público** (el login también mide), así que valida todo contra listas cerradas: páginas y rutas conocidas (`/products/42` → `/products/[id]`), métricas y calificaciones de Web Vitals, métodos y rangos numéricos. Un valor libre en una etiqueta crearía una serie nueva en Prometheus por cada valor distinto. Cuerpo máximo de 16 KB y 50 eventos; responde siempre 204.
 - El servidor de Next.js no traza `/api/telemetry` (un sampler lo descarta) y exporta las métricas de su runtime de Node.
+- **Una traza desde el clic hasta el SQL, sin SDK en el navegador.**
+  - **En el navegador:** el cliente HTTP genera para cada llamada un trace id y un span id aleatorios y los envía en el header W3C `traceparent`. La API lo acepta en el CORS y su span `SERVER` queda como hijo de ese span.
+  - **El evento de la llamada:** lleva esos IDs, el inicio y la duración. El servidor de Next.js arma con ellos un span `CLIENT` y lo exporta al collector con el servicio `catalogo-web-browser` (`src/lib/browser-spans.ts`).
+  - **En Tempo:** se ve `catalogo-web-browser GET /products` → `catalogo-api GET /products` → `pg.query`. La diferencia entre las dos duraciones es la red, el preflight de CORS y el navegador.
+  - **Validación:** los IDs deben ser hex W3C, no nulos, y el inicio debe quedar a menos de un día del reloj del servidor. Si la traza es inválida, la métrica de la llamada se registra igual, sin span.
 - Mismas variables que la API, en `apps/web/.env`, con `OTEL_SERVICE_NAME=catalogo-web`.
+- **Pruebas del front:** Vitest cubre la validación de `/api/telemetry` (páginas, rutas, eventos, trazas) y el armado del span del navegador. `pnpm test` corre las de la API y las del front.
 
 **Alternativas descartadas**
-- SDK web de OpenTelemetry o Grafana Faro en el navegador, exportando directo al collector: trazas del navegador y propagación de `traceparent` hasta la API, pero con el collector expuesto, CORS y el problema de TLS de arriba. La propagación además obliga a aceptar `traceparent` en el CORS de la API. Queda como evolución si hace falta seguir una petición desde el clic.
+- SDK web de OpenTelemetry o Grafana Faro en el navegador, exportando directo al collector: daría además spans del render y de la carga de recursos, pero con el collector expuesto, CORS y el problema de TLS de arriba. Para seguir una llamada desde el navegador alcanza con `traceparent` y el span que arma el servidor de Next.js.
 - `@opentelemetry/auto-instrumentations-node`: trae unas 40 instrumentaciones y detectores de nubes que no se usan, y las de Nest y Express no funcionan con NestJS 12 en ESM.
 - Cargar el SDK con `node --import` y el hook de ESM: obliga a cambiar los scripts de `nest start`, y con `register` como primer import ya se trazan HTTP y PostgreSQL. Se retoma si upstream publica la instrumentación de NestJS 12 basada en ese hook.
 - Agentes propietarios (Datadog, New Relic): atan el código a un proveedor.
@@ -343,7 +349,18 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
   - **Por qué el collector envía sus métricas directo a Grafana.** Así no hace falta reemplazar la configuración de Prometheus de la imagen `otel-lgtm`, que no tiene scrapes.
 
 **Para producción**
-`grafana/otel-lgtm` está pensado para desarrollo y demos: guarda todo en un solo volumen local, sin retención configurada ni alta disponibilidad. En producción la API no cambia; solo cambian los exportadores del collector:
+`grafana/otel-lgtm` está pensado para desarrollo y demos: guarda todo en un solo volumen local y no tiene alta disponibilidad.
+
+- **Retención local:** 7 días para las métricas (Prometheus) y las trazas (Tempo), con argumentos que los scripts de la imagen pasan a cada proceso (`PROMETHEUS_EXTRA_ARGS` y `TEMPO_EXTRA_ARGS` en el compose).
+  - Loki no tiene flag para el período de retención, solo su archivo de configuración. Los logs se guardan hasta borrar el volumen (`down -v`).
+  - En producción, la retención de las tres señales se configura en el backend.
+- **Muestreo:** hoy se guarda el 100 % de las trazas, porque con el tráfico de la prueba sobra. Con más tráfico, se muestrea en el collector y no en la API:
+  - el procesador `tail_sampling` guarda siempre las trazas con error o lentas y un porcentaje del resto;
+  - o `probabilistic_sampler` guarda un porcentaje fijo.
+
+  Las métricas no dependen del muestreo: se calculan sobre todas las peticiones.
+
+En producción la API no cambia; solo cambian los exportadores del collector:
 
 | Escenario | Backend detrás del collector |
 |---|---|
