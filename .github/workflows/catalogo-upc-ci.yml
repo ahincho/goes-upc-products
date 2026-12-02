@@ -1,0 +1,198 @@
+# CI del monorepo: responde «¿es seguro mergear esto?». No publica ni despliega nada.
+# Pipeline autocontenido: un solo repositorio consume estos pasos, así que no hay receta compartida.
+name: catalogo-upc-ci
+
+on:
+  pull_request:
+    branches: [main]
+  # También en main: el caché solo se comparte desde la rama por defecto hacia los PR.
+  push:
+    branches: [main]
+  # Las vulnerabilidades nuevas aparecen sin que cambie el código: la auditoría corre cada semana.
+  schedule:
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalogo-upc-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-test-build:
+    name: lint-test-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # La versión de pnpm sale del campo packageManager del package.json raíz.
+      - name: setup-pnpm
+        id: setup-pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # Caché del store de pnpm, indexado por el lockfile: es una entrada y pnpm la valida al instalar.
+      - name: setup-node
+        id: setup-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: install-dependencies
+        id: install-dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: lint
+        id: lint
+        run: pnpm lint
+
+      - name: unit-tests
+        id: unit-tests
+        run: pnpm test
+
+      # Sin caché de .next/cache: es una salida de compilación y el build completo tarda poco.
+      - name: build
+        id: build
+        env:
+          # El front incrusta la URL de la API al compilar; en CI basta el valor de ejemplo.
+          NEXT_PUBLIC_API_URL: http://localhost:3000
+        run: pnpm build
+
+      # Un build en 0 puede no haber emitido nada: se comprueba el punto de entrada de cada app.
+      - name: verify-build-output
+        id: verify-build-output
+        run: |
+          test -f apps/api/dist/main.js || { echo "::error::El build de la API no dejó apps/api/dist/main.js"; exit 1; }
+          test -f apps/web/.next/BUILD_ID || { echo "::error::El build del front no dejó apps/web/.next/BUILD_ID"; exit 1; }
+
+  e2e-tests:
+    name: e2e-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: productos_upc
+          POSTGRES_USER: prueba
+          POSTGRES_PASSWORD: prueba123
+          TZ: UTC
+          PGTZ: UTC
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U prueba -d productos_upc"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    # Valores de prueba, no secretos: la base existe solo durante el job y no guarda nada real.
+    env:
+      DATABASE_URL: postgresql://prueba:prueba123@localhost:5432/productos_upc
+      API_PORT: "3000"
+      JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else
+      JWT_EXPIRES_IN: 8h
+      JWT_ISSUER: catalogo-upc-api
+      JWT_AUDIENCE: catalogo-upc-web
+      CORS_ORIGIN: http://localhost:3001
+      NODE_ENV: test
+    steps:
+      - name: checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: setup-pnpm
+        id: setup-pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: setup-node
+        id: setup-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: install-dependencies
+        id: install-dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Las pruebas aplican las migraciones y la carga del CSV antes de empezar.
+      - name: e2e-tests
+        id: e2e-tests
+        run: pnpm --filter api run test:e2e
+
+  api-image:
+    name: api-image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: productos_upc
+          POSTGRES_USER: prueba
+          POSTGRES_PASSWORD: prueba123
+          TZ: UTC
+          PGTZ: UTC
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U prueba -d productos_upc"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://prueba:prueba123@localhost:5432/productos_upc
+      API_PORT: "3000"
+      JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else
+      JWT_EXPIRES_IN: 8h
+      JWT_ISSUER: catalogo-upc-api
+      JWT_AUDIENCE: catalogo-upc-web
+      CORS_ORIGIN: http://localhost:3001
+      NODE_ENV: production
+    steps:
+      - name: checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Sin caché de capas: la imagen se construye en pocos minutos y una caché de capas indexada a
+      # mano es una salida cacheada más que mantener. Se revisa si el tiempo lo pide.
+      - name: build-api-image
+        id: build-api-image
+        run: docker build -f apps/api/Dockerfile -t catalogo-upc-api:ci .
+
+      # La imagen tiene que migrar, arrancar y responder /health contra una base real.
+      - name: smoke-test-api-image
+        id: smoke-test-api-image
+        run: bash scripts/ci/smoke-test-api-image.sh catalogo-upc-api:ci
+
+  dependency-audit:
+    name: dependency-audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pnpm audit lee el lockfile: no hace falta instalar ni Node ni las dependencias.
+      - name: setup-pnpm
+        id: setup-pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # Las alertas de Dependabot no son confiables con un lockfile de pnpm: la fuente es esta auditoría.
+      - name: audit-dependencies
+        id: audit-dependencies
+        run: pnpm audit --audit-level high
