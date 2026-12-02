@@ -16,7 +16,7 @@ Especificación funcional del **Catálogo de Productos UPC** en dos niveles: las
 |---|---|---|
 | Manager | Usuario de gerencia que revisa el catálogo | Iniciar y cerrar sesión, listar y ver detalle (solo `GET`) |
 | Administrador | Administra el catálogo. **Hereda** todo lo del Manager | Lo del Manager + registrar, editar y eliminar |
-| Operador / Evaluador | Quien instala y levanta el sistema | Ejecutar la carga inicial y revisar `/health` |
+| Operador / Evaluador | Quien instala y levanta el sistema | Ejecutar la carga inicial y revisar la salud (`/health/live`, `/health/ready`) |
 | Soporte | Atiende olvidos de contraseña | Fuera de alcance (ver [SEC-04](../observaciones/01-seguridad.md)) |
 
 ![D-00 Casos de uso](diagramas/D-00-casos-de-uso.svg)
@@ -49,25 +49,25 @@ Las historias las escribió un Product Owner sin perfil técnico. Las decisiones
 | [CU-07](casos-de-uso/CU-07-editar-producto.md) | Editar producto | Admin | Obligatorio | `GET /products/:id` · `PUT /products/:id` | [D-05](diagramas/D-05-registrar-editar-producto.svg) | Implementado |
 | [CU-08](casos-de-uso/CU-08-eliminar-producto.md) | Eliminar producto | Admin | Obligatorio | `DELETE /products/:id` | [D-06](diagramas/D-06-eliminar-producto.svg) | Implementado |
 | [CU-09](casos-de-uso/CU-09-consultar-categorias.md) | Consultar categorías y subcategorías | (lo usan CU-06 y CU-07) | Obligatorio + HU-E3 | `GET /categories` · `GET /categories/:code/subcategories` | [D-05](diagramas/D-05-registrar-editar-producto.svg) | Implementado |
-| [CU-10](casos-de-uso/CU-10-verificar-salud.md) | Verificar la salud del sistema | Operador | Extra (HU-E2) | `GET /health` | [D-07](diagramas/D-07-salud.svg) | Implementado |
+| [CU-10](casos-de-uso/CU-10-verificar-salud.md) | Verificar la salud del sistema | Operador | Extra (HU-E2) | `GET /health/live` · `GET /health/ready` · `GET /health` | [D-07](diagramas/D-07-salud.svg) | Implementado |
 | [CU-11](casos-de-uso/CU-11-restablecer-contrasena.md) | Restablecer contraseña | Soporte | Fuera de alcance | (propuesto: comando CLI) | — | Borrador |
 
 ## Diagramas
 
 | ID | Contenido | Casos de uso | Estado |
 |---|---|---|---|
-| [D-00](diagramas/D-00-casos-de-uso.svg) | Diagrama de casos de uso (UML) | Todos | Borrador |
-| [D-01](diagramas/D-01-contexto.svg) | Contexto del sistema: Navegador, Next.js, NestJS, PostgreSQL, CLI de carga | — | Borrador |
-| [D-02](diagramas/D-02-carga-inicial.svg) | Carga inicial | CU-01 | Borrador |
-| [D-03](diagramas/D-03-sesion.svg) | Sesión | CU-02, CU-03 | Borrador |
-| [D-04](diagramas/D-04-consulta.svg) | Consulta | CU-04, CU-05 | Borrador |
-| [D-05](diagramas/D-05-registrar-editar-producto.svg) | Registrar y editar producto | CU-06, CU-07, CU-09 | Borrador |
-| [D-06](diagramas/D-06-eliminar-producto.svg) | Eliminar producto | CU-08 | Borrador |
-| [D-07](diagramas/D-07-salud.svg) | Salud (extra) | CU-10 | Borrador |
-| [D-08](diagramas/D-08-modelo-de-datos.svg) | Modelo de datos: catálogo, staging de la carga y usuarios | HU-01 · CU-01 | Borrador |
-| [D-09](diagramas/D-09-mapa-de-pantallas.svg) | Mapa de pantallas y navegación, con las acciones solo de admin | HU-02 · CU-02 a CU-08 | Borrador |
-| [D-10](diagramas/D-10-peticion-protegida.svg) | Cadena de una petición protegida: CORS, secreto, token, rol, datos y su código de error | HU-03, HU-04 · CU-04 a CU-09 | Borrador |
-| [D-11](diagramas/D-11-recorrido-manager.svg) | Recorrido del manager: lo que ve, lo que el front evita y el 403 de la API | HU-04 · CU-04 a CU-08 | Borrador |
+| [D-00](diagramas/D-00-casos-de-uso.svg) | Diagrama de casos de uso (UML) | Todos | Vigente |
+| [D-01](diagramas/D-01-contexto.svg) | Contexto del sistema: Navegador, Next.js, NestJS, PostgreSQL, CLI de carga y observabilidad opcional | — | Vigente |
+| [D-02](diagramas/D-02-carga-inicial.svg) | Carga inicial | CU-01 | Vigente |
+| [D-03](diagramas/D-03-sesion.svg) | Sesión: inicio y cierre, con la revocación del token | CU-02, CU-03 | Vigente |
+| [D-04](diagramas/D-04-consulta.svg) | Consulta | CU-04, CU-05 | Vigente |
+| [D-05](diagramas/D-05-registrar-editar-producto.svg) | Registrar y editar producto | CU-06, CU-07, CU-09 | Vigente |
+| [D-06](diagramas/D-06-eliminar-producto.svg) | Eliminar producto | CU-08 | Vigente |
+| [D-07](diagramas/D-07-salud.svg) | Salud (extra): liveness y readiness, con UP, DEGRADED y DOWN | CU-10 | Vigente |
+| [D-08](diagramas/D-08-modelo-de-datos.svg) | Modelo de datos: catálogo, staging de la carga, usuarios y tokens revocados | HU-01 · CU-01 | Vigente |
+| [D-09](diagramas/D-09-mapa-de-pantallas.svg) | Mapa de pantallas y navegación, con las acciones solo de admin | HU-02 · CU-02 a CU-08 | Vigente |
+| [D-10](diagramas/D-10-peticion-protegida.svg) | Cadena de una petición protegida: CORS, sesión (incluida la revocada), rol, datos y su código de error | HU-03, HU-04 · CU-04 a CU-09 | Vigente |
+| [D-11](diagramas/D-11-recorrido-manager.svg) | Recorrido del manager: lo que ve, lo que el front evita y el 403 de la API | HU-04 · CU-04 a CU-08 | Vigente |
 
 ![D-01 Contexto del sistema](diagramas/D-01-contexto.svg)
 
@@ -106,7 +106,7 @@ Cada criterio de aceptación del PDF y dónde queda especificado (paso, flujo al
 | HU-04 | 3 | El manager no ve crear, editar ni eliminar | CU-04 paso 8; CU-05 paso 8 |
 | HU-04 | 4 | Manager → 403 en la API | CU-06 E3; CU-07 E3; CU-08 E2 |
 | HU-E1 | — | Pruebas automatizadas | Columna "Prueba sugerida" de cada caso de uso |
-| HU-E2 | — | Endpoint `/health` | CU-10 |
+| HU-E2 | — | Endpoint `/health` (más `/health/live` y `/health/ready`) | CU-10 |
 | HU-E3 | — | Subcategoría dependiente de la categoría | CU-09 paso 6, A1; CU-06 paso 4; CU-07 A1 |
 
 Los 29 criterios de aceptación tienen al menos un caso de uso que los especifica. Los 26 de HU-01 a HU-04 están además reescritos como escenarios Gherkin en la ficha de su historia.

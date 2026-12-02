@@ -32,6 +32,11 @@
 {"type":"rectangle","id":"csv","x":200,"y":620,"width":260,"height":70,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeColor":"#f59e0b","roundness":{"type":3},"label":{"text":"data/productos.csv","fontSize":18}},
 {"type":"arrow","id":"acc","x":330,"y":530,"width":0,"height":90,"points":[[0,0],[0,90]],"endArrowhead":"arrow","label":{"text":"lee","fontSize":14}},
 {"type":"arrow","id":"aapc","x":620,"y":370,"width":160,"height":280,"points":[[0,0],[-160,280]],"strokeColor":"#8b5cf6","strokeStyle":"dashed","endArrowhead":"arrow","label":{"text":"POST /load (opcional)","fontSize":14}},
-{"type":"rectangle","id":"note","x":0,"y":720,"width":1180,"height":80,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeColor":"#f59e0b","roundness":{"type":3},"label":{"text":"El navegador descarga la app desde Next.js y llama a la API directamente (NEXT_PUBLIC_API_URL).\nLa sesión es una cookie httpOnly que emite la API: el navegador no conoce ningún secreto ni token (SEC-01, SEC-05).","fontSize":16}},
-{"type":"text","id":"footer","x":0,"y":815,"text":"D-01 · Contexto · Borrador 2026-12-01 · Fuente: docs/ADR.md (ADR-02, ADR-03, ADR-04, ADR-12)","fontSize":14,"strokeColor":"#757575"}
+{"type":"rectangle","id":"obs","x":985,"y":300,"width":195,"height":110,"backgroundColor":"#e9ecef","fillStyle":"solid","roundness":{"type":3},"label":{"text":"Observabilidad\n(opcional)\nOTel Collector →\nGrafana :3300","fontSize":16}},
+{"type":"arrow","id":"aao","x":920,"y":355,"width":65,"height":0,"points":[[0,0],[65,0]],"endArrowhead":"arrow"},
+{"type":"text","id":"taao","x":935,"y":328,"text":"OTLP","fontSize":14,"strokeColor":"#555555"},
+{"type":"arrow","id":"awo","x":920,"y":140,"width":160,"height":160,"points":[[0,0],[160,160]],"endArrowhead":"arrow"},
+{"type":"text","id":"tawo","x":1015,"y":180,"text":"OTLP","fontSize":14,"strokeColor":"#555555"},
+{"type":"rectangle","id":"note","x":0,"y":720,"width":1180,"height":125,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeColor":"#f59e0b","roundness":{"type":3},"label":{"text":"El navegador descarga la app desde Next.js y llama a la API directamente (NEXT_PUBLIC_API_URL).\nLa sesión es una cookie httpOnly que emite la API: el navegador no conoce ningún secreto ni token (SEC-01, SEC-05).\nObservabilidad opcional (perfil observability): la API y el servidor de Next.js envían trazas y métricas por OTLP;\nel navegador nunca habla con el collector (ADR-07).","fontSize":16}},
+{"type":"text","id":"footer","x":0,"y":860,"text":"D-01 · Contexto · Vigente 2026-12-01 · Fuente: docs/ADR.md (ADR-02, ADR-03, ADR-04, ADR-12)","fontSize":14,"strokeColor":"#757575"}
 ]

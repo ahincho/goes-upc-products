@@ -62,5 +62,5 @@
 {"type":"ellipse","id":"uend","x":20,"y":1285,"width":200,"height":80,"backgroundColor":"#b2f2bb","fillStyle":"solid","strokeColor":"#22c55e","label":{"text":"Ve el producto\nen la tabla","fontSize":16}},
 {"type":"cameraUpdate","width":1600,"height":1200,"x":-115,"y":330},
 {"type":"rectangle","id":"note","x":0,"y":1410,"width":1370,"height":80,"backgroundColor":"#fff3bf","fillStyle":"solid","strokeColor":"#f59e0b","roundness":{"type":3},"label":{"text":"CU-07 Editar: mismo flujo, precedido de GET /products/:id (404 si no existe) y usando PUT /products/:id.\nLa auditoría la asigna el servidor (si el cliente la envía, 400). El front no descarga el catálogo: el UPC repetido lo detecta la base (409).","fontSize":16}},
-{"type":"text","id":"footer","x":0,"y":1505,"text":"D-05 · CU-06, CU-07, CU-09 · Borrador 2026-12-01 · Especificación: docs/requerimientos/casos-de-uso/CU-06-registrar-producto.md","fontSize":14,"strokeColor":"#757575"}
+{"type":"text","id":"footer","x":0,"y":1505,"text":"D-05 · CU-06, CU-07, CU-09 · Vigente 2026-12-01 · Especificación: docs/requerimientos/casos-de-uso/CU-06-registrar-producto.md","fontSize":14,"strokeColor":"#757575"}
 ]

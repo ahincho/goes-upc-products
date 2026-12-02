@@ -117,6 +117,43 @@
 
 **Resultado:** un prompt en dos partes: subir la documentación del diseño en commits por tema e implementar `pnpm user:reset-password` según CU-11, con sus pruebas y la actualización de los documentos que citan el hueco. La IA quitó la opción `--password` que proponía el propio CU-11, porque la contraseña quedaría en el historial del shell. También pidió que el agente consulte antes de decidir qué pasa con las sesiones abiertas del usuario.
 
+### 11. Subida de la documentación y sincronización con el código
+
+> Dame el prompt para que el agente de desarrollo suba esto
+
+**Resultado:** antes de escribir el prompt, la IA revisó el estado del repositorio y encontró dos cosas que el agente tenía que saber:
+- La carpeta principal estaba en una rama de CI ya integrada, con los cambios del diseño sin commitear.
+- Nada de `docs/requerimientos/` estaba en `main`.
+
+El prompt pide crear la rama desde `origin/main`, revisar el diff de cada archivo, verificar qué no debe entrar y dividir el trabajo en commits por tema. Se integró como PR #28.
+
+> Listo, ya se integró el PR de documentación
+
+**Resultado:** la IA verificó en `origin/main` que todo lo del hilo de diseño había llegado completo. Al comparar con los commits de código posteriores, encontró que las especificaciones ya no describían el sistema:
+- CU-03 decía que el token no se revocaba, pero el logout ya lo revocaba.
+- CU-10 y D-07 describían un único `/health`, pero ya había liveness y readiness con UP, DEGRADED y DOWN.
+- D-08 no tenía la tabla `revoked_tokens`.
+
+> Sí, todo junto
+
+**Resultado:** el trabajo se hizo en un worktree propio, para no tocar la carpeta que usaba el agente de desarrollo.
+- Se actualizaron CU-01, CU-03, CU-10, HU-01, HU-03 y el índice.
+- Se regeneraron D-01, D-03, D-07, D-08 y D-10, y los 12 diagramas pasaron a «Vigente».
+- Cada afirmación se comparó con el código. Las vistas previas mostraron dos notas fuera de su caja y una etiqueta encimada, y se corrigieron.
+- Durante el trabajo entraron a `main` los PR #30 (contraseñas semilla desde la configuración) y #33 (métrica `health.status` y alertas). La rama se rebasó y se reflejaron en CU-01 y CU-10.
+
+> Sí, push y PR
+
+**Resultado:** PR #35, con Auto-fix activado para vigilar el CI.
+
+> Sí, mergéalo
+
+**Resultado:** la IA mergeó el PR #35 tras confirmar en GitHub que seguía abierto. Como había entrado el PR #36 (límite de fallos por cuenta, SEG-10), actualizó CU-02, HU-03 (CA2) y D-03 con los dos límites de intentos: 10 por minuto por IP y 5 fallos en 15 minutos por cuenta.
+
+> Revisa nuevamente por favor, para poder tener todo cerrado vale?
+
+**Resultado:** revisión final sobre `main`: no hubo cambios de código posteriores, los enlaces funcionan y los estados del índice son coherentes. Se corrigieron tres textos: la fila de SEC-10 del README (faltaba el límite por cuenta), el estado de EXT-02 en `docs/extras` (describía un único `/health`) y la pregunta 6 para el PO, que decía que no quedaba registro de quién borra un producto, cuando el log de la API sí lo anota.
+
 ## Qué se aceptó, modificó o descartó (para `ia/README.md`)
 
 - **Modificado por la IA sobre el ADR original:** el ADR decía que Node 20 y 22 estaban deprecadas; la IA corrigió que la 22 sigue con soporte hasta abril de 2027. Se decidió desarrollar en 26 manteniendo compatibilidad con 22.
@@ -129,3 +166,4 @@
 - **Aceptado:** el documento de preguntas para el PO y la columna de necesidad del negocio en el README.
 - **Corregido por la IA:** dos afirmaciones propias (el UPC duplicado y que el restablecimiento de contraseña existía), detectadas al verificar los datos antes de escribir.
 - **Descartado:** la opción `--password` de CU-11.
+- **Aceptado:** alinear la especificación con el código cada vez que el código cambia de comportamiento. Una especificación que contradice el sistema confunde más que una que falta.

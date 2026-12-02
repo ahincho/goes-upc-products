@@ -42,7 +42,9 @@ Los archivos `.env` **no se versionan**: el repositorio solo incluye `.env.examp
 
 Los crea `pnpm load`, con la contraseña guardada como hash bcrypt. Las contraseñas salen de `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD` del `.env`, que en `.env.example` traen estos valores. Con `NODE_ENV=production` la API no arranca con ellas, porque serían credenciales por defecto conocidas ([SEG-09](docs/SEGURIDAD.md)).
 
-Si ya tenías un `.env`, agrega esas dos variables desde `.env.example`: son obligatorias y sin ellas la API no arranca.
+Si ya tenías un `.env`, agrega esas dos variables y `TRUST_PROXY` desde `.env.example`: son obligatorias y sin ellas la API no arranca.
+
+El login tiene dos límites, los dos con 429: 10 intentos por minuto por IP, y 5 intentos fallidos en 15 minutos por cuenta. El segundo bloquea la cuenta 15 minutos, aunque después llegue la contraseña correcta ([SEG-10](docs/SEGURIDAD.md)).
 
 ## Ejemplo de login
 
@@ -279,7 +281,7 @@ El correo de la prueba aclara que las historias las redactó un Product Owner no
 | Token en el body (SEC-06) | Enviarlo en el campo `token` en crear, editar y eliminar | Solo la cookie; un `token` en el body se ignora | Mezcla credenciales con datos y las deja en los logs | Que solo un usuario autenticado modifique el catálogo: la cookie autentica cada escritura |
 | Contraseñas (SEC-04) | Que soporte pueda leerlas desde la base | Hash bcrypt | Un acceso a la base expondría todas las contraseñas | Devolverle el acceso a quien olvidó su contraseña. **Hoy no está cubierta**: el restablecimiento ([CU-11](docs/requerimientos/casos-de-uso/CU-11-restablecer-contrasena.md)) está diseñado, pero no implementado |
 | Expiración (SEC-03) | Token sin expiración | Expira según `JWT_EXPIRES_IN` (`8h`); el rol se vuelve a leer de la base en cada petición | Un token robado serviría para siempre | No iniciar sesión a cada rato: 8 h cubren una jornada de trabajo |
-| Mensajes de login (SEC-10) | Distinguir usuario inexistente y contraseña incorrecta | «Usuario o contraseña incorrectos» en los dos casos, con el mismo tiempo de respuesta y límite de 10 intentos por minuto (429) | No se puede averiguar qué usuarios existen | Que el usuario sepa que no pudo entrar: el mensaje le pide revisar los dos datos |
+| Mensajes de login (SEC-10) | Distinguir usuario inexistente y contraseña incorrecta | «Usuario o contraseña incorrectos» en los dos casos, con el mismo tiempo de respuesta, y dos límites de intentos (429): 10 por minuto por IP y 5 fallos en 15 minutos por cuenta | No se puede averiguar qué usuarios existen | Que el usuario sepa que no pudo entrar: el mensaje le pide revisar los dos datos |
 | Eliminar (SEC-07) | `GET /products/:id/delete` | `DELETE /products/:id` | Un GET que borra se dispara con un enlace o un prefetch | Borrar con un clic desde la tabla: botón «Eliminar» con confirmación |
 | Auditoría (SEC-09) | El front envía fechas y usuarios | La API pone la hora del servidor y el usuario de la sesión; si el cliente los envía, 400 | El cliente podría falsearla | Saber quién y cuándo dio de alta o modificó un producto: queda registrado y nadie lo puede falsear |
 | Error 500 (SEC-08) | Devolver el mensaje técnico completo | Mensaje genérico con `requestId`; el detalle solo va al log | Un stack trace expone la estructura interna | Diagnosticar un fallo: el aviso muestra un `requestId` que soporte busca en el log |

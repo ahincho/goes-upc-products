@@ -31,7 +31,10 @@ export class AuthController {
     this.secureCookie = config.get('NODE_ENV', { infer: true }) === 'production';
   }
 
-  /** Límite de intentos por IP: superado, responde 429. */
+  /**
+   * Dos límites, los dos con 429: intentos por IP (este guard) e intentos fallidos por cuenta
+   * (`LoginAttemptsService`, dentro de `AuthService.login`).
+   */
   @Post('login')
   @Public()
   @UseGuards(ThrottlerGuard)

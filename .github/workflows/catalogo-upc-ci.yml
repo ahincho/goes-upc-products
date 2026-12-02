@@ -21,8 +21,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Un PR que solo cambia documentación salta los jobs de abajo. No se usa paths-ignore en el
+  # trigger: sin workflow, los checks obligatorios nunca reportan y el PR queda bloqueado. Un job
+  # saltado por su if, en cambio, cuenta como aprobado.
+  detect-changes:
+    name: detect-changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.detect-code-changes.outputs.code }}
+    steps:
+      # Dos commits: el merge del PR y su primer padre, la punta de main.
+      - name: checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: detect-code-changes
+        id: detect-code-changes
+        run: bash scripts/ci/detect-code-changes.sh
+
+  # Todos los jobs usan la misma condición: corren salvo que la detección diga explícitamente que
+  # no hay código. Si la detección falla, su salida queda vacía y corren igual.
   lint-test-build:
     name: lint-test-build
+    needs: detect-changes
+    if: ${{ !cancelled() && needs.detect-changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -74,6 +100,8 @@ jobs:
 
   e2e-tests:
     name: e2e-tests
+    needs: detect-changes
+    if: ${{ !cancelled() && needs.detect-changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -101,6 +129,7 @@ jobs:
       JWT_ISSUER: catalogo-upc-api
       JWT_AUDIENCE: catalogo-upc-web
       CORS_ORIGIN: http://localhost:3001
+      TRUST_PROXY: "0"
       # Obligatoria como el resto: en CI la telemetría va apagada.
       OTEL_SDK_DISABLED: "true"
       NODE_ENV: test
@@ -136,6 +165,8 @@ jobs:
 
   api-image:
     name: api-image
+    needs: detect-changes
+    if: ${{ !cancelled() && needs.detect-changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -162,6 +193,7 @@ jobs:
       JWT_ISSUER: catalogo-upc-api
       JWT_AUDIENCE: catalogo-upc-web
       CORS_ORIGIN: http://localhost:3001
+      TRUST_PROXY: "0"
       # Obligatoria como el resto: en CI la telemetría va apagada.
       OTEL_SDK_DISABLED: "true"
       NODE_ENV: production
@@ -193,6 +225,8 @@ jobs:
 
   dependency-audit:
     name: dependency-audit
+    needs: detect-changes
+    if: ${{ !cancelled() && needs.detect-changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

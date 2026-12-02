@@ -78,8 +78,8 @@ El README nombra las cuatro reglas de HU-E1 con su archivo de prueba, el nuevo c
 - Usado como healthcheck en el `docker-compose`.
 
 **Estado actual** (verificado el 2026-12-01)
-- `apps/api/src/health/health.controller.ts`: `GET /health` es público y usa `@nestjs/terminus` con un `pingCheck` a PostgreSQL (timeout de 1,5 s). Responde 200 si todo está bien y 503 «La base de datos no responde» con el formato de error común.
-- `docker-compose.yml`: el servicio `api` (perfil `app`) usa `wget` contra `/health` como healthcheck (`interval` 10 s, `start_period` 20 s). La imagen sale de `apps/api/Dockerfile` (`node:22-alpine`).
+- `apps/api/src/health/`: dos sondas públicas con `@nestjs/terminus` (ADR-08). `GET /health/live` revisa el heap del proceso. `GET /health/ready`, y `GET /health`, que es lo que pide HU-E2, revisan PostgreSQL (1,5 s) y, con la telemetría encendida, el collector. Responden `{ status, checks }` con `UP` o `DEGRADED` (200) y `DOWN` (503). El detalle completo está en [CU-10](../requerimientos/casos-de-uso/CU-10-verificar-salud.md).
+- `docker-compose.yml`: el servicio `api` (perfil `app`) usa `wget` contra `/health/live` como healthcheck (`interval` 10 s, `start_period` 20 s), y `autoheal` reinicia la API si queda `unhealthy`. La imagen sale de `apps/api/Dockerfile` (`node:22-alpine`).
 - La prueba e2e `health (HU-E2)` comprueba la respuesta sin sesión. El README tiene la sección «Salud y Docker (HU-E2)».
 
 **Qué falta o conviene revisar**
