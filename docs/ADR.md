@@ -25,7 +25,7 @@ Registro de decisiones de arquitectura de la prueba técnica **Catálogo de Prod
 | [05](#adr-05--carga-inicial-proceso-batch-con-staging-y-cuarentena) | Carga inicial: proceso batch con staging y cuarentena | Aceptada |
 | [06](#adr-06--manejo-de-errores) | Manejo de errores con filtro global y `requestId` | Aceptada |
 | [07](#adr-07--logging) | Logs con pino e instrumentación con OpenTelemetry, apagada por defecto | Aceptada |
-| [08](#adr-08--monitoreo) | `/health` y collector de OpenTelemetry con Grafana (Tempo, Loki, Prometheus) | Aceptada |
+| [08](#adr-08--monitoreo) | Liveness y readiness con Terminus (UP, DEGRADED, DOWN), autoheal y collector de OpenTelemetry con Grafana (Tempo, Loki, Prometheus) | Aceptada |
 | [09](#adr-09--seguridad-autenticación-y-autorización) | Seguridad: JWT HS256 con secreto del servidor, bcrypt y roles | Propuesta |
 | [10](#adr-10--modelo-de-datos-físico) | Modelo de datos físico | Propuesta |
 | [11](#adr-11--contrato-de-la-api) | Contrato de la API | Propuesta |
@@ -288,7 +288,22 @@ Cada línea de log lleva su `trace_id`: con el `requestId` que reporta soporte s
 El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base de datos, usado como healthcheck en el compose. Además, la API exporta trazas, métricas y logs por OpenTelemetry ([ADR-07](#adr-07--logging)), y hace falta dónde verlos.
 
 **Decisión**
-- `GET /health` sin autenticación con `@nestjs/terminus`: verifica la conexión a PostgreSQL y devuelve 200 o 503. Es el `healthcheck` del servicio `api` del compose.
+- **Salud con `@nestjs/terminus`, sin autenticación, en dos sondas** y con tres estados:
+
+  | Endpoint | Pregunta | Revisa | Estados |
+  |---|---|---|---|
+  | `GET /health/live` | ¿El proceso está vivo? | Que responda y que su heap no pase de 512 MB | `UP` (200) o `DOWN` (503) |
+  | `GET /health/ready` | ¿Puede atender? | PostgreSQL (crítico) y, con la telemetría encendida, el collector (no crítico, por TCP) | `UP` o `DEGRADED` (200), `DOWN` (503) |
+  | `GET /health` | Lo que pide HU-E2 | Lo mismo que `/health/ready` | Ídem |
+
+  - **DEGRADED** significa que cayó una dependencia sin la que la API sigue atendiendo. Con el collector caído se pierde la telemetría, no el catálogo. Responde 200 para que un balanceador no saque la API de servicio.
+  - **DOWN** significa que algo impide atender. Sin PostgreSQL no hay ningún endpoint útil, así que la base cuenta como crítica aunque sea una conexión externa.
+  - El cuerpo es `{ status, checks: { <dependencia>: { status, responseTime } } }`. El mensaje de error de cada dependencia trae hosts y puertos internos: va al log (WARN con el detalle de Terminus), no a la respuesta pública.
+- **Reinicio automático en Docker.** El healthcheck del servicio `api` usa el **liveness**, no el readiness: con la base caída, reiniciar la API no arregla nada, y la API se reconecta sola cuando la base vuelve.
+  - Docker Compose no reinicia un contenedor `unhealthy`. `restart` solo actúa cuando el proceso termina, y un proceso colgado no termina.
+  - Por eso el perfil `app` suma **`autoheal`**, que reinicia los contenedores con la etiqueta `autoheal=true` cuando quedan `unhealthy` (3 fallos seguidos, uno cada 10 s).
+  - En la imagen, Node corre como PID 1 (`exec`) para recibir el SIGTERM y cerrar ordenadamente.
+  - autoheal monta el socket de Docker, que equivale a control total del host. Se acepta solo en el compose local. En producción reinicia el orquestador: la `livenessProbe` y la `readinessProbe` de Kubernetes apuntan a estas mismas rutas, y Swarm o ECS usan el healthcheck de la imagen.
 - **Despliegue estándar de OpenTelemetry: la API solo conoce un collector.** El perfil `observability` del compose levanta:
   - `otel-collector` (`otel/opentelemetry-collector-contrib`), que recibe OTLP/HTTP en el puerto 4318, protege su memoria con `memory_limiter`, agrupa en lotes y reenvía. Su configuración está en `infra/otel/collector.yaml`.
   - `lgtm` (`grafana/otel-lgtm`): Grafana en `http://localhost:3300` con **Tempo** (trazas), **Loki** (logs) y **Prometheus** (métricas) ya conectados entre sí.
@@ -310,7 +325,7 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
 | Un solo VPS pequeño | **OpenObserve** en un contenedor, que recibe OTLP y guarda las tres señales con poca memoria |
 | Sin infraestructura propia | Grafana Cloud, con el exportador del collector apuntando a su endpoint OTLP |
 
-En cualquier escenario se suma un chequeo **externo** a `/health` con alertas (si el servidor se cae, un monitor alojado en él no avisa) y alertas mínimas por API caída y por aumento de respuestas 5xx.
+En cualquier escenario se suma un chequeo **externo** a `/health/ready` con alertas (`DEGRADED` avisa, `DOWN` despierta a alguien) (si el servidor se cae, un monitor alojado en él no avisa) y alertas mínimas por API caída y por aumento de respuestas 5xx.
 
 **Alternativas descartadas**
 - Enviar directo del SDK al backend, sin collector: más simple, pero cada cambio de backend, de muestreo o de filtrado toca la configuración de cada servicio. El collector deja eso fuera de la API.
@@ -407,7 +422,8 @@ El contrato visible se aparta del PDF en el login (`POST` y cookie en lugar de `
 | GET | `/categories` | Sí | admin, manager | Solo lectura |
 | GET | `/categories/:categoryCode/subcategories` | Sí | admin, manager | Solo lectura |
 | POST | `/load` | Sí | admin | Vuelve a ejecutar la carga (API-05) |
-| GET | `/health` | — | — | HU-E2 |
+| GET | `/health`, `/health/ready` | — | — | HU-E2. Readiness: `UP`, `DEGRADED` (200) o `DOWN` (503) |
+| GET | `/health/live` | — | — | Liveness: healthcheck del contenedor |
 
 - Producto en las respuestas (camelCase): `{ id, upcCode, upcDescription, categoryCode, categoryName, subCategoryCode, dateAdded, updatedDate, addedBy, modifiedBy }`.
 - Body de creación y edición: `{ upcCode, upcDescription?, categoryCode, subCategoryCode }`. Cualquier otro campo, incluidos los de auditoría y `token`, responde 400 (`forbidNonWhitelisted`).

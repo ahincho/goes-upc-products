@@ -75,7 +75,8 @@ En Postman o Insomnia basta con hacer el `POST /auth/login`: la cookie se reenv�
 | `GET` | `/categories` | Sí | admin, manager | Categorías |
 | `GET` | `/categories/:categoryCode/subcategories` | Sí | admin, manager | Subcategorías de una categoría |
 | `POST` | `/load` | Sí | admin | Vuelve a ejecutar la carga y devuelve el resumen |
-| `GET` | `/health` | No | — | Estado de la API y de la base (200 o 503) |
+| `GET` | `/health`, `/health/ready` | No | — | Readiness: base y collector. `UP`, `DEGRADED` (200) o `DOWN` (503) |
+| `GET` | `/health/live` | No | — | Liveness del proceso: healthcheck del contenedor |
 
 - **Sin sesión:** 401. **Rol insuficiente:** 403.
 - **Producto:** `{ id, upcCode, upcDescription, categoryCode, categoryName, subCategoryCode, dateAdded, updatedDate, addedBy, modifiedBy }`. El body de alta y edición es `{ upcCode, upcDescription?, categoryCode, subCategoryCode }`; los campos de auditoría los asigna la API y, si el cliente los envía, responde 400.
@@ -153,14 +154,24 @@ postman collection lint "postman/collections/Catalogo UPC API"   # valida los YA
 
 ## Salud y Docker (HU-E2)
 
-`GET /health` informa el estado de la API y de la conexión a PostgreSQL. La API también corre como servicio del `docker-compose.yml`, con ese endpoint como healthcheck. Está en un perfil, así que `docker compose up -d` sigue levantando solo la base:
+La salud tiene dos sondas con tres estados ([ADR-08](docs/ADR.md#adr-08--monitoreo)):
+
+- **`/health/live`** dice si el proceso está vivo. Es el healthcheck del contenedor.
+- **`/health/ready`** (y `/health`) dice si la API puede atender:
+  - `UP` (200): todo responde.
+  - `DEGRADED` (200): cayó el collector de telemetría, y la API sigue atendiendo.
+  - `DOWN` (503): no responde PostgreSQL.
+
+La API también corre como servicio del `docker-compose.yml`. Está en un perfil, así que `docker compose up -d` sigue levantando solo la base:
 
 ```bash
 pnpm env:init
-docker compose --profile app up -d --build   # base + API (aplica las migraciones al arrancar)
+docker compose --profile app up -d --build   # base + API (aplica las migraciones al arrancar) + autoheal
 docker compose ps                            # prueba-upc-api debe aparecer como (healthy)
-curl http://localhost:3000/health            # {"status":"ok","info":{"database":{"status":"up"}},...}
+curl http://localhost:3000/health            # {"status":"UP","checks":{"database":{"status":"UP","responseTime":3}}}
 ```
+
+Si la API deja de responder en `/health/live` tres veces seguidas, Docker la marca `unhealthy` y el servicio `autoheal` la reinicia. Docker Compose no lo hace solo. Con la base caída la API no se reinicia: responde `DOWN` en `/health/ready` y se reconecta cuando la base vuelve.
 
 Ocupa el puerto 3000: no se corre a la vez que `pnpm dev`. Para el front, `pnpm --filter web dev`.
 
