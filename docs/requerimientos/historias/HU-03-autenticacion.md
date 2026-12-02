@@ -19,7 +19,7 @@ Como dueño del catálogo, quiero que solo los usuarios autenticados puedan acce
 - **Cada petición** pasa por la cadena de D-10: CORS, sesión (401) y rol (403). La API vuelve a leer el usuario y su rol de la base en cada petición.
 - **Sesión en el front:** el front no maneja el token (la cookie no es legible desde JavaScript). Pregunta quién es el usuario con `GET /auth/me` y, ante cualquier 401, vuelve a `/login?motivo=expired` o `/login?motivo=invalid`. El código se traduce a un texto fijo, así que un enlace manipulado no puede mostrar un mensaje arbitrario ([ADR-12](../../ADR.md)).
 - **Cierre de sesión:** `POST /auth/logout` borra la cookie y **revoca el token**: la API guarda su `jti` en `revoked_tokens` hasta su expiración y rechaza ese token con 401. Se revoca solo esa sesión; las de otros navegadores del mismo usuario siguen ([ADR-09](../../ADR.md), D-03).
-- **Mensaje único** para credenciales inválidas, con el mismo tiempo de respuesta exista o no el usuario, y **límite de intentos** con `@nestjs/throttler` (429).
+- **Mensaje único** para credenciales inválidas, con el mismo tiempo de respuesta exista o no el usuario, y **dos límites de intentos** (429): 10 por minuto por IP, con `@nestjs/throttler`, y 5 fallos en 15 minutos por cuenta, que responde igual exista o no el usuario ([SEG-10](../../SEGURIDAD.md)).
 
 ## Flujo
 
@@ -55,9 +55,14 @@ Característica: Autenticación
       | noexiste@prueba.local | Admin123!    |
       | admin@prueba.local    | incorrecta   |
 
-  Escenario: CA2 · Demasiados intentos
-    Cuando fallo el login más de 10 veces en un minuto
+  Escenario: CA2 · Demasiados intentos desde la misma IP
+    Cuando intento el login más de 10 veces en un minuto
     Entonces recibo 429 y el front pide esperar antes de reintentar
+
+  Escenario: CA2 · Demasiados fallos para la misma cuenta
+    Cuando fallo 5 veces en 15 minutos el login de admin@prueba.local
+    Entonces el siguiente intento recibe 429, aunque la contraseña sea correcta
+    Y el bloqueo termina cuando pasan los 15 minutos
 
   Esquema del escenario: CA3 · Petición sin sesión o con una sesión inválida
     Cuando envío GET /products <caso>
@@ -142,4 +147,5 @@ Ninguna. SEC-03, SEC-05 y SEC-10 quedaron decididas el 2026-12-01.
 |---|---|
 | 2026-12-01 | Creación |
 | 2026-12-01 | Sesión en cookie httpOnly; se eliminan el login por `GET`, `X-Jwt-Secret` y el token en `localStorage`; mensaje único en el login |
+| 2026-12-01 | Límite de fallos por cuenta además del límite por IP (CA2) |
 | 2026-12-01 | Se alinea con el código: el cierre de sesión revoca el token (CA3, CA6, escenario 4b) y el front muestra el motivo del cierre con un código fijo |
