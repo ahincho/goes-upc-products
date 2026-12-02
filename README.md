@@ -309,13 +309,14 @@ Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*`, `GR
 
 ## Frentes de trabajo
 
-El proyecto se trabajó en cuatro frentes, cada uno con su evidencia en el repositorio:
+El proyecto se trabajó en cinco frentes, cada uno con su evidencia en el repositorio:
 
 | Frente | Qué se hizo | Dónde verlo |
 |---|---|---|
-| Desarrollo | Carga del CSV con reglas y resumen, API REST con sesión en cookie y roles, front con login, listado, detalle y formulario, pruebas unitarias y e2e, y la colección de Postman | `apps/`, [requerimientos](docs/requerimientos/README.md), [observaciones](docs/observaciones/README.md) y [ADR](docs/ADR.md) |
-| Uso de IA | Trabajo con Claude Code en sesiones paralelas por frente, con reglas, hooks y skills que piden confirmación antes de cada push, PR o merge; cada prompt y plan queda registrado con lo que se aceptó, modificó o descartó | [`ia/`](ia/README.md) y el [diagrama del flujo](docs/diagramas/flujo-devsecops-y-agente.png) |
-| DevSecOps | CI con lint, pruebas, e2e, imagen de la API y auditoría de dependencias; CodeQL; Dependabot; ruleset en `main`; revisión de seguridad con sus hallazgos y el PR que resolvió cada uno | [`docs/SEGURIDAD.md`](docs/SEGURIDAD.md) y [`.github/workflows/`](.github/workflows) |
+| Diseño y requerimientos | 4 historias de usuario, 11 casos de uso y 12 diagramas alineados con el código, las preguntas para el Product Owner y las 57 observaciones del alcance con su decisión | [requerimientos](docs/requerimientos/README.md), [preguntas para el PO](docs/requerimientos/preguntas-para-el-po.md) y [observaciones](docs/observaciones/README.md) |
+| Desarrollo | Carga del CSV con reglas y resumen, API REST con sesión en cookie y roles, front con login, listado, detalle y formulario, pruebas unitarias y e2e, y la colección de Postman | `apps/`, [`postman/`](postman/) y [ADR](docs/ADR.md) |
+| Uso de IA | Trabajo con Claude Code en sesiones paralelas por frente, sobre un harness propio y público ([claude-harness](https://github.com/ahincho/claude-harness)): reglas de trabajo, hooks (nombre de rama, fetch reciente, protección de secretos, sin atribución de IA) y skills. Cada push, PR y merge pide confirmación. Por eso los commits no llevan firma de IA: el uso queda registrado en `ia/` | [`ia/`](ia/README.md), con prompts, planes y qué se aceptó, modificó o descartó, y el [diagrama del flujo](docs/diagramas/flujo-devsecops-y-agente.png) |
+| DevSecOps | Revisión con OWASP Top 10:2025 y un PR por hallazgo: cabeceras de seguridad, puertos del compose solo en `127.0.0.1`, imagen sin root, cierre de sesión que revoca el token, límite de intentos de login y eventos de seguridad. CI con lint, pruebas, e2e, imagen de la API y auditoría de dependencias; CodeQL; Dependabot; ruleset en `main` | [`docs/SEGURIDAD.md`](docs/SEGURIDAD.md), [`.github/workflows/`](.github/workflows) y `scripts/ci/` |
 | Observabilidad | Logs JSON, trazas y métricas con OpenTelemetry, dashboard de Grafana con la API, el front y los eventos de seguridad, y alertas por correo | [Observabilidad](#observabilidad-opcional) e [`infra/`](infra) |
 
 ## Scripts
