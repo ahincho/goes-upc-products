@@ -223,3 +223,5 @@ A con perfil, si el tiempo alcanza después de HU-E1. El perfil mantiene intacto
 
 **Decisión final**
 2026-12-01: opción A. Servicio `api` en el `docker-compose.yml`, en el perfil `app`, con `/health` como healthcheck; verificado con `docker compose --profile app up -d --build` (la API queda `healthy`).
+
+**Actualización (2026-12-02, después de la entrega):** desde que la salud se separó en liveness y readiness ([ADR-08](../ADR.md#adr-08--monitoreo)), el healthcheck del contenedor usa `/health/live` y no `/health`. `/health` sigue reportando la API y la base, como pide HU-E2. Se usa la sonda de liveness porque reiniciar la API no arregla una base caída.

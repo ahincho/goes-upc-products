@@ -4,9 +4,12 @@
 
 | Herramienta | Uso |
 |---|---|
-| Claude Code (app de escritorio, modelo Claude Opus 5.5) | Dos hilos: uno de diseño y alcance (prompt 00) y uno de desarrollo (prompt 01 en adelante). Análisis del alcance, revisión del ADR, scaffolding del monorepo, implementación asistida |
+| Claude Code (app de escritorio, modelo Claude Opus 5.5; el cierre del hilo de desarrollo, con Claude Fable 5.2) | Cinco hilos, uno por frente: diseño y alcance (prompt 00), desarrollo (prompts 01 a 11 y 15), DevSecOps (prompt 12), observabilidad (prompt 13) y el harness del asistente (prompt 14). Análisis del alcance, revisión del ADR, scaffolding del monorepo, implementación asistida |
 | Skill de diseño Impeccable | Revisión y pulido del front ([prompt 09](prompts/09-pulido-del-diseno.md)) |
 | Skills de diseño de Emil Kowalski, Taste y Web Design Guidelines, y las referencias de Awesome Design | Instaladas para el front en el hilo de diseño ([prompt 00](prompts/00-diseno-y-alcance.md), sección 8); Taste solo se activa a mano |
+| [claude-harness](https://github.com/ahincho/claude-harness), mi harness para Claude Code | Reglas de trabajo, permisos, hooks (nombre de rama, fetch reciente, protección de secretos, sin atribución de IA) y skills. Cada push, PR y merge pide mi confirmación ([prompt 14](prompts/14-harness-y-flujo-del-asistente.md)) |
+| Conector de Excalidraw | Diagramas de los requerimientos y del flujo DevSecOps (`docs/requerimientos/diagramas/` y `docs/diagramas/`) |
+| Claude in Chrome | Envío del correo de entrega desde mi cuenta ([prompt 15](prompts/15-cierre-de-la-entrega.md)) |
 | Plugin de Postman y Postman CLI 1.76.0 | Colección v3 versionada en `postman/`, su lint y su ejecución ([prompt 11](prompts/11-coleccion-de-postman.md)) |
 
 ## Cómo se usó
@@ -36,6 +39,12 @@ Hay dos prompts con el número 01: el primero es el arranque del hilo de desarro
 | 09 | [Pulido del diseño](prompts/09-pulido-del-diseno.md) | Búsqueda, vista móvil y accesibilidad |
 | 10 | [Emisor y audiencia del JWT](prompts/10-emisor-y-audiencia-del-jwt.md) | Configuración, no secreto; revisión de un proyecto anterior |
 | 11 | [Colección de Postman](prompts/11-coleccion-de-postman.md) | Peticiones versionadas en Git |
+| 12 | [DevSecOps y seguridad](prompts/12-devsecops-y-seguridad.md) | Revisión de seguridad, CI, CodeQL y los hallazgos SEG |
+| 13 | [Observabilidad](prompts/13-observabilidad.md) | OpenTelemetry, Grafana y alertas |
+| 14 | [Harness y flujo del asistente](prompts/14-harness-y-flujo-del-asistente.md) | Reglas, hooks y skills con los que trabajó la IA |
+| 15 | [Cierre de la entrega](prompts/15-cierre-de-la-entrega.md) | Postman, README y validación contra el enunciado |
+
+Los prompts 12 a 15 se registraron el 2026-12-02, después de la hora límite: describen trabajo que ya estaba en `main` al entregar, y sus commits llevan su fecha real.
 
 ## Qué acepté, modifiqué y descarté
 
@@ -64,3 +73,16 @@ Las filas marcadas como reemplazadas se conservan para mostrar cómo cambió la 
 | 19 | Explicar cada desviación del PDF con la necesidad del negocio que hay detrás, y reunir en un documento las decisiones que le tocan al Product Owner | Aceptada | Las historias las escribió un PO no técnico: decir por qué no se hizo algo no basta, hay que mostrar cómo se cubre lo que necesitaba ([preguntas para el PO](../docs/requerimientos/preguntas-para-el-po.md)) |
 | 20 | Restablecer la contraseña con `--password` en la línea de comandos (CU-11, primera versión) | **Descartada** | La contraseña quedaría en el historial del shell. Al hilo de desarrollo se le pidió que el comando genere una temporal y la muestre una sola vez |
 | 21 | Alinear los casos de uso, las historias y los diagramas con el código después de la revocación del token, la salud con liveness y readiness, las contraseñas semilla y la métrica de salud | Aceptada | CU-03 decía que el token no se revocaba y CU-10 describía un `/health` que ya no existía: la especificación contradecía el sistema ([prompt 00](prompts/00-diseno-y-alcance.md), sección 11) |
+| 22 | Agregar el filtro `GET /products?subCategoryCode=` antes de la entrega | **Descartada** | Sospeché que era una trampa de alcance. La IA confirmó que respeta REST, pero el enunciado no lo pide y HU-01 CA1 ya está cubierta ([prompt 15](prompts/15-cierre-de-la-entrega.md)) |
+| 23 | Dejar el PR de las alertas por correo fuera de la entrega (recomendación de la IA) | **Modificada** | Fijé el corte 15 minutos antes de la hora límite y pedí cerrar lo pendiente; entró con su CI en verde ([prompt 15](prompts/15-cierre-de-la-entrega.md)) |
+| 24 | Diagrama de arquitectura en Excalidraw dentro del README (mi pedido) | **Modificada** | El conector no genera el archivo; quedó el mismo contenido en Mermaid, que GitHub muestra directamente ([prompt 15](prompts/15-cierre-de-la-entrega.md)) |
+| 25 | OpenTelemetry con collector, Grafana, Loki y Mimir (mi pedido) | **Modificada** | Quedó `grafana/otel-lgtm` (Tempo, Loki y Prometheus) en un perfil opcional del compose; en una sola máquina Mimir no aporta y queda documentado para producción ([prompt 13](prompts/13-observabilidad.md)) |
+| 26 | Dejar solo `/health/live` y `/health/ready` | **Modificada** | Conservé `/health` como alias de `/health/ready`, porque HU-E2 pide ese endpoint ([prompt 13](prompts/13-observabilidad.md)) |
+| 27 | Alertas dentro del JSON del dashboard (mi pedido) | **Modificada** | Grafana las carga desde su propio provisioning (`infra/grafana/provisioning/alerts.yaml`); el correo se configura con `ALERT_EMAIL_TO` y `SMTP_*`, con Mailpit en local ([prompt 13](prompts/13-observabilidad.md)) |
+| 28 | Empaquetar mi configuración de Claude Code como plugin | **Modificada** | Pedí algo más ligero: un harness que se instala por proyecto con un comando y vive en su propio repositorio, `ahincho/claude-harness` ([prompt 14](prompts/14-harness-y-flujo-del-asistente.md)) |
+| 29 | Instalar el harness con `gh` | **Descartada** | Obligaba a instalar y autenticar GitHub CLI primero. Elegí un repositorio público y la instalación con una línea de PowerShell o de curl, como los dotfiles ([prompt 14](prompts/14-harness-y-flujo-del-asistente.md)) |
+| 30 | Publicar el harness con su historial original, que traía datos de este proyecto | **Descartada** | Es un estándar mío y no de esta prueba: se rehízo en commits atómicos, sin nombres de proyectos ni datos internos ([prompt 14](prompts/14-harness-y-flujo-del-asistente.md)) |
+| 31 | Saltar los escaneos en los PR que solo cambian documentación, con un job `detect-changes` en lugar de `paths-ignore` | Aceptada | La documentación no es código. `paths-ignore` deja los checks obligatorios esperando y bloquea el merge; con jobs saltados, los checks aprueban (PR #37) ([prompt 14](prompts/14-harness-y-flujo-del-asistente.md)) |
+| 32 | Orden del trabajo de seguridad: arreglos rápidos primero, o el pipeline de CI primero | Aceptada | Elegí los arreglos rápidos primero (PR #12), por ser de bajo riesgo y pocas líneas, y después el CI (PR #14), para que no volvieran ([prompt 12](prompts/12-devsecops-y-seguridad.md)) |
+| 33 | Revocar el JWT al cerrar sesión con una lista de `jti` revocados (SEG-06) | Aceptada | El JWT es obligatorio y no se puede cambiar por sesiones del servidor; la lista invalida una copia del token hasta su expiración (PR #22) ([prompt 12](prompts/12-devsecops-y-seguridad.md)) |
+| 34 | Rechazar las contraseñas públicas de los usuarios semilla solo al cargarlos, para que el compose siga arrancando (SEG-09, recomendación de la IA) | **Modificada** | Elegí rechazarlas al arrancar: con `NODE_ENV=production` la API no arranca con ellas. Una credencial por defecto no debe llegar a producción (PR #30) ([prompt 12](prompts/12-devsecops-y-seguridad.md)) |
