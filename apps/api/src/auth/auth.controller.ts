@@ -3,9 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import type { Request, Response } from 'express';
-import type { AuthUser } from '../common/app-request.js';
+import type { Response } from 'express';
+import type { AppRequest, AuthUser } from '../common/app-request.js';
 import type { Env } from '../config/env.validation.js';
+import { securityContext } from '../security/security-events.js';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { readCookie, SESSION_COOKIE, sessionCookieOptions } from './session-cookie.js';
@@ -40,8 +41,8 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  async login(@Body() credentials: LoginDto, @Res({ passthrough: true }) res: Response): Promise<SessionResponse> {
-    const { token, expiresIn, user } = await this.auth.login(credentials.username, credentials.password);
+  async login(@Body() credentials: LoginDto, @Req() req: AppRequest, @Res({ passthrough: true }) res: Response): Promise<SessionResponse> {
+    const { token, expiresIn, user } = await this.auth.login(credentials.username, credentials.password, securityContext(req));
     res.cookie(SESSION_COOKIE, token, sessionCookieOptions(this.secureCookie, expiresIn));
     return { user, expiresIn };
   }
@@ -54,9 +55,9 @@ export class AuthController {
   @Post('logout')
   @Public()
   @HttpCode(204)
-  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
+  async logout(@Req() req: AppRequest, @Res({ passthrough: true }) res: Response): Promise<void> {
     res.clearCookie(SESSION_COOKIE, sessionCookieOptions(this.secureCookie));
-    await this.auth.logout(readCookie(req.header('cookie'), SESSION_COOKIE));
+    await this.auth.logout(readCookie(req.header('cookie'), SESSION_COOKIE), securityContext(req));
   }
 
   /** El usuario de la sesión, con el rol leído de la base. El front lo usa para saber quién está conectado. */

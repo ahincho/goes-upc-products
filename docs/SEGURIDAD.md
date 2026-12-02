@@ -8,17 +8,17 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 - **Actualización:** 2026-12-02: SEG-09 resuelto en el [PR #30](https://github.com/ahincho/goes-upc-products/pull/30), con las contraseñas semilla tomadas de la configuración.
 - **Actualización:** 2026-12-02: SEG-19 resuelto en la configuración del repositorio. El ruleset de `main` bloquea el force-push y el borrado.
 - **Actualización:** 2026-12-02: SEG-10 resuelto en el [PR #36](https://github.com/ahincho/goes-upc-products/pull/36), con un límite de intentos fallidos por cuenta y `TRUST_PROXY`.
+- **Actualización:** 2026-12-02: SEG-11 resuelto, con eventos de seguridad `security.*` en los logs y en el dashboard.
 
 ## Resumen
 
 | Estado | Cantidad | Hallazgos |
 |---|---|---|
-| Resuelto | 12 | SEG-01 a SEG-10, SEG-13, SEG-19 |
+| Resuelto | 13 | SEG-01 a SEG-11, SEG-13, SEG-19 |
 | Abierto | 2 | SEG-12, SEG-17 |
-| Parcial | 1 | SEG-11 |
 | Aceptado | 4 | SEG-14, SEG-15, SEG-16, SEG-18 |
 
-**Para resolver primero:** SEG-11 (eventos de seguridad, parcial) y SEG-12 (listado sin paginación).
+**Para resolver primero:** SEG-12 (listado sin paginación) y SEG-17 (imágenes sin digest).
 
 ## Hallazgos
 
@@ -34,7 +34,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 | SEG-08 | — | Comentarios describían un `GET /auth/login` con la contraseña en la URL, que no existe | Info | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12) |
 | SEG-09 | A07 | Usuarios semilla con la contraseña pública del enunciado en cualquier entorno | Alta si se despliega | Resuelto | [PR #30](https://github.com/ahincho/goes-upc-products/pull/30): contraseñas desde `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD`; con `NODE_ENV=production` la API no arranca con las públicas. Prueba unitaria de `validateEnv` y prueba de humo de la imagen |
 | SEG-10 | A07 | Límite de intentos de login solo por IP, sin `trust proxy` ni bloqueo por cuenta | Media | Resuelto | [PR #36](https://github.com/ahincho/goes-upc-products/pull/36): `LoginAttemptsService`, 5 fallos en 15 minutos por cuenta, además de 10 intentos por minuto por IP. `TRUST_PROXY` obligatoria. Pruebas unitarias y e2e |
-| SEG-11 | A09 | Sin eventos de seguridad: quién inició o cerró sesión, desde qué IP, quién borró un producto | Media | Parcial | Desde el [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) hay logs HTTP con `requestId` y redacción de cookies y credenciales; el 401 del login se registra sin usuario ni IP |
+| SEG-11 | A09 | Sin eventos de seguridad: quién inició o cerró sesión, desde qué IP, quién borró un producto | Media | Resuelto | `SecurityEvents`: eventos `security.*` con usuario, IP, `requestId` y resultado, en Loki y en la fila «Seguridad» del dashboard. Pruebas unitarias y e2e |
 | SEG-12 | A06 | `GET /products` devuelve todo el catálogo, sin paginación ni límite | Media | Abierto | `catalog/catalog.service.ts`, `listProducts()`. Relacionado con API-07 |
 | SEG-13 | A01 · A02 | Grafana aceptaba acceso anónimo **con rol Admin** y estaba publicado en `0.0.0.0:3300`; el collector, en `0.0.0.0:4318` | Alta | Resuelto | [PR #24](https://github.com/ahincho/goes-upc-products/pull/24): puertos en `127.0.0.1` y rol anónimo `Viewer`. El paso `check-compose-exposure` del CI falla si vuelve |
 | SEG-14 | A02 | `autoheal` monta el socket de Docker, que equivale a control total del host | Media | Aceptado | Documentado en el compose: solo local, perfil `app`. En producción lo hace el orquestador (ADR-08) |
@@ -50,30 +50,8 @@ Cada hallazgo abierto trae una o dos formas de resolverlo. La **recomendada** va
 
 | Prioridad | Hallazgo | Recomendada | Esfuerzo |
 |---|---|---|---|
-| 1 | SEG-11 Eventos de seguridad | Log estructurado `security.*` | API, horas |
-| 2 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
-| 3 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
-
-### SEG-11 · Eventos de seguridad
-
-La observabilidad del [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) ya registra cada petición con su `requestId`, y redacta las cookies, `Authorization` y las credenciales en la URL. Falta un registro explícito de los eventos que importan para investigar un incidente:
-
-- login correcto y fallido, con el usuario y la IP;
-- logout;
-- uso de una sesión revocada;
-- escrituras sobre productos.
-
-Los productos guardan `createdBy` y `updatedBy`, pero un borrado no deja rastro.
-
-- **Opción A (recomendada):**
-  - Un servicio `SecurityEvents` que escriba con el logger existente eventos `security.login.succeeded`, `security.login.failed`, `security.logout`, `security.session.revoked_used`, `security.product.created`, `security.product.updated` y `security.product.deleted`.
-  - Cada evento lleva usuario, IP, `requestId` y resultado, nunca la contraseña ni el token.
-  - Llegan a Loki por el pipeline que ya existe, y un panel del dashboard los muestra.
-  - Pruebas unitarias comprueban que cada evento se emite y que no incluye secretos.
-- **Opción B:**
-  - Una tabla `audit_events` en la base, de solo inserción.
-  - Se puede consultar desde la aplicación y no depende de la retención de los logs.
-  - Conviene si alguien tiene que auditar quién borró qué semanas después. Exige una migración.
+| 1 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
+| 2 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
 
 ### SEG-12 · Listado sin paginación
 
@@ -158,6 +136,31 @@ El login solo tenía un límite de 10 intentos por minuto por IP. Un atacante co
   - pruebas unitarias de `LoginAttemptsService` (ventana, reinicio, mayúsculas, cuentas separadas) y de `AuthService` (429 con la contraseña correcta y sin consultar la base, el mismo 429 para un usuario inexistente);
   - una prueba e2e que bloquea al manager tras 5 fallos;
   - pruebas de `validateEnv` para `TRUST_PROXY`.
+
+### SEG-11 · Eventos de seguridad
+
+La observabilidad del [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) registraba cada petición con su `requestId`, pero no los eventos que importan para investigar un incidente: quién inició o cerró sesión, desde qué IP, quién usó una sesión cerrada o quién borró un producto.
+
+- **Cómo se resolvió** (opción A): `SecurityEvents` escribe con el logger de la API un evento estructurado por cada hecho de seguridad. Cada uno lleva `event`, `outcome`, el usuario, la IP y el `requestId`.
+
+  | Evento | Cuándo | Nivel |
+  |---|---|---|
+  | `security.login.succeeded` | Login correcto | info |
+  | `security.login.failed` | Contraseña incorrecta (`reason: wrong_password`, con el usuario) o usuario inexistente (`reason: unknown_user`, sin el nombre) | warn |
+  | `security.login.blocked` | Cuenta bloqueada por el límite de SEG-10 | warn |
+  | `security.logout` | Cierre de sesión con el token revocado | info |
+  | `security.session.revoked_used` | Alguien usa la cookie de una sesión ya cerrada | warn |
+  | `security.access.denied` | Un 403, con el usuario, el método y la ruta | warn |
+  | `security.product.created`, `security.product.updated`, `security.product.deleted` | Escrituras del catálogo, con el producto | info |
+  | `security.catalog.loaded` | `POST /load`, con lo insertado y lo omitido | info |
+
+- **Lo que nunca llevan:** la contraseña, el token ni la cookie. Un login con un usuario inexistente no registra el nombre escrito, porque suele ser una contraseña tecleada en el campo equivocado. Un nombre largo se corta a 64 caracteres.
+- **Dónde se ven:** en la salida JSON de la API y, con la telemetría encendida, en Loki. El dashboard tiene una fila «Seguridad» con los eventos por tipo y la lista de eventos, filtrados con `event=~"security[.].+"`.
+- **Cómo se verificó:** con la API compilada y la telemetría encendida, se generaron los 7 tipos de evento del flujo normal. Se revisó la salida JSON (sin contraseñas en ninguna línea), la consulta en Loki y los dos paneles en un Grafana de prueba con este dashboard.
+- **Qué impide que vuelva:**
+  - pruebas unitarias de `SecurityEvents`, de cada evento del login y del logout (incluido que la contraseña no aparezca) y del 403 en el filtro de errores;
+  - pruebas e2e que comprueban los eventos de logout, sesión revocada, 403, creación, edición, borrado y carga.
+- **Descartada, la opción B:** una tabla `audit_events` en la base. Se puede consultar sin depender de la retención de los logs, pero exige una migración y no hace falta mientras Loki guarde los logs.
 
 ## Controles verificados
 

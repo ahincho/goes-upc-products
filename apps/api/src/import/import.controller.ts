@@ -1,7 +1,10 @@
-import { Controller, HttpCode, Post } from '@nestjs/common';
+import { Controller, HttpCode, Post, Req } from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { CatalogPolicy } from '../catalog/catalog.policies.js';
+import type { AppRequest, AuthUser } from '../common/app-request.js';
 import { DEFAULT_CSV_FILE } from '../config/env.paths.js';
+import { actor, SecurityEvents, securityContext } from '../security/security-events.js';
 import { CatalogImportService, type ImportSummary } from './catalog-import.service.js';
 
 /**
@@ -12,11 +15,17 @@ import { CatalogImportService, type ImportSummary } from './catalog-import.servi
 @Controller('load')
 @Can(CatalogPolicy, 'manage')
 export class ImportController {
-  constructor(private readonly importService: CatalogImportService) {}
+  constructor(
+    private readonly importService: CatalogImportService,
+    private readonly securityEvents: SecurityEvents,
+  ) {}
 
+  /** Una escritura masiva: queda como evento de seguridad (SEG-11). */
   @Post()
   @HttpCode(200)
-  load(): Promise<ImportSummary> {
-    return this.importService.run(DEFAULT_CSV_FILE);
+  async load(@CurrentUser() user: AuthUser, @Req() req: AppRequest): Promise<ImportSummary> {
+    const summary = await this.importService.run(DEFAULT_CSV_FILE);
+    this.securityEvents.record('security.catalog.loaded', securityContext(req), { outcome: 'success', ...actor(user), products: summary.products });
+    return summary;
   }
 }
