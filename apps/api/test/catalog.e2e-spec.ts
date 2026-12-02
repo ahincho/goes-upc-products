@@ -90,9 +90,35 @@ describe('authentication (HU-03)', () => {
     await api().post('/products').send({ ...product(), token }).expect(401);
   });
 
+  // Cada prueba de cierre usa su propia sesión: cerrar la de adminCookie la revocaría para el resto.
   it('clears the cookie on logout (CA6)', async () => {
-    const response = await api().post('/auth/logout').set('Cookie', adminCookie).expect(204);
+    const session = await login('admin@prueba.local', 'Admin123!');
+    const response = await api().post('/auth/logout').set('Cookie', session).expect(204);
     expect(([] as string[]).concat(response.headers['set-cookie'] ?? []).join(';')).toMatch(/catalogo_session=;/);
+  });
+
+  it('revokes the session on logout: a copy of the cookie stops working before it expires (OWASP A07)', async () => {
+    const session = await login('admin@prueba.local', 'Admin123!');
+    await api().get('/auth/me').set('Cookie', session).expect(200);
+    await api().post('/auth/logout').set('Cookie', session).expect(204);
+
+    const reused = await api().get('/auth/me').set('Cookie', session).expect(401);
+    expect(reused.body.message).toBe('La sesión se cerró; inicia sesión de nuevo');
+    await api().get('/products').set('Cookie', session).expect(401);
+  });
+
+  it('revokes only that session: other sessions of the same user keep working', async () => {
+    const closed = await login('admin@prueba.local', 'Admin123!');
+    const other = await login('admin@prueba.local', 'Admin123!');
+    await api().post('/auth/logout').set('Cookie', closed).expect(204);
+    await api().get('/auth/me').set('Cookie', other).expect(200);
+  });
+
+  it('answers 204 to a repeated logout or one without a session', async () => {
+    const session = await login('admin@prueba.local', 'Admin123!');
+    await api().post('/auth/logout').set('Cookie', session).expect(204);
+    await api().post('/auth/logout').set('Cookie', session).expect(204);
+    await api().post('/auth/logout').expect(204);
   });
 });
 

@@ -1,40 +1,35 @@
 import { Injectable, type ExecutionContext } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import {
   AuthenticationError,
   AuthenticationProvider,
   AuthenticationRegistry,
-  JwtVerifier,
   type AuthenticationResult,
   type JwtClaims,
 } from '@nestjs/authentication';
 import type { AuthUser } from '../common/app-request.js';
-import type { Env } from '../config/env.validation.js';
 import { UsersService } from '../users/users.service.js';
+import { RevokedTokensService } from './revoked-tokens.service.js';
 import { readCookie, SESSION_COOKIE } from './session-cookie.js';
+import { SessionTokenVerifier } from './session-token.verifier.js';
+
+/** `errorCode` del 401 de una sesión cerrada: el filtro de errores lo traduce. */
+export const SESSION_REVOKED = 'session_revoked';
 
 /**
- * Autentica con el JWT de la cookie httpOnly de sesión. Lo verifica con el secreto de la API
- * (nunca uno que envíe el cliente, SEC-01), HS256, emisor, audiencia y expiración.
+ * Autentica con el JWT de la cookie httpOnly de sesión: lo verifica (SEC-01), comprueba que su sesión
+ * no se haya cerrado (OWASP A07) y lee el usuario de la base.
  * El rol se lee de la base en cada petición: si a un usuario se le quita el rol admin, su sesión deja
  * de servir para escribir aunque el token no haya expirado (SEC-03).
  */
 @Injectable()
 export class CookieJwtAuth extends AuthenticationProvider<AuthUser, JwtClaims> {
-  private readonly verifier: JwtVerifier;
-
   constructor(
     private readonly users: UsersService,
-    config: ConfigService<Env, true>,
+    private readonly sessionTokens: SessionTokenVerifier,
+    private readonly revokedTokens: RevokedTokensService,
     registry: AuthenticationRegistry,
   ) {
     super();
-    this.verifier = new JwtVerifier({
-      key: config.get('JWT_SECRET', { infer: true }),
-      algorithms: ['HS256'],
-      issuer: config.get('JWT_ISSUER', { infer: true }),
-      audience: config.get('JWT_AUDIENCE', { infer: true }),
-    });
     registry.registerProvider(this);
   }
 
@@ -43,7 +38,12 @@ export class CookieJwtAuth extends AuthenticationProvider<AuthUser, JwtClaims> {
     // Sin cookie no hay credenciales: el guard responde 401 «Falta…».
     if (!token) return null;
     // Firma, algoritmo, emisor, audiencia o expiración inválidos: JwtError → 401.
-    const claims = await this.verifier.verify(token);
+    const claims = await this.sessionTokens.verify(token);
+    // La API siempre emite un jti; un token sin él no se podría revocar, así que no se acepta.
+    if (!claims.jti) throw new AuthenticationError('token without jti');
+    if (await this.revokedTokens.isRevoked(claims.jti)) {
+      throw new AuthenticationError('session revoked', { code: SESSION_REVOKED });
+    }
     const id = Number(claims.sub);
     const user = Number.isInteger(id) ? await this.users.findById(id) : null;
     if (!user) throw new AuthenticationError('unknown subject');

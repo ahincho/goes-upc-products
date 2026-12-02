@@ -366,7 +366,7 @@ El PDF pide JWT HS256 y roles admin y manager, pero incluye prácticas inseguras
   - Autorización con **políticas**: `@Can(CatalogPolicy, 'manage')`. Una ruta sin `@Can()` ni `@Public()` **se deniega por defecto**.
   - Los 401 y 403 de los paquetes traen mensajes en inglés; el filtro global los traduce y les agrega el `requestId` (ADR-06).
 - **CSRF:** la cookie es `SameSite=Strict`, así que el navegador no la envía en peticiones que se originan en otro sitio. El front (`localhost:3001`) y la API (`localhost:3000`) son el mismo sitio, porque el puerto no cuenta. En producción, front y API deben compartir dominio.
-- **Logout:** el navegador no puede borrar una cookie httpOnly; `POST /auth/logout` la borra. El token emitido sigue siendo válido hasta su `exp` si alguien lo copió antes: el riesgo se acota con la expiración de `8h`.
+- **Logout:** el navegador no puede borrar una cookie httpOnly; `POST /auth/logout` la borra y además **revoca el token** (OWASP A07). Un JWT sigue siendo válido hasta su `exp`, así que la API guarda su `jti` en `revoked_tokens` hasta entonces y `CookieJwtAuth` lo rechaza con 401 «La sesión se cerró; inicia sesión de nuevo»: una copia de la cookie deja de servir. Se revoca solo esa sesión; las de otros navegadores con el mismo usuario siguen. Se descartó una versión de sesión por usuario (`session_version`), que cierra todas sus sesiones a la vez: con los usuarios de prueba compartidos, un logout desconectaría a todos. Las revocaciones vencidas se purgan en cada logout. Un token sin `jti` no se acepta, porque no se podría revocar.
 
 **Consecuencias**
 El contrato visible se aparta del PDF en el login (`POST` y cookie en lugar de `GET` y `{ accessToken }`) y en la ausencia de `X-Jwt-Secret`; cada desviación está en "Supuestos y decisiones" del README. Los clientes HTTP (curl, Postman) usan la cookie: curl con `-c` y `-b`, Postman la reenvía solo.
@@ -412,7 +412,7 @@ El contrato visible se aparta del PDF en el login (`POST` y cookie en lugar de `
 | Método | Ruta | Sesión | Rol | Notas |
 |---|---|---|---|---|
 | POST | `/auth/login` | — | — | Body `{ username, password }`; responde `{ user, expiresIn }` y la cookie de sesión |
-| POST | `/auth/logout` | — | — | 204; borra la cookie |
+| POST | `/auth/logout` | — | — | 204; borra la cookie y revoca el token |
 | GET | `/auth/me` | Sí | admin, manager | El usuario de la sesión |
 | GET | `/products` | Sí | admin, manager | Lista completa |
 | GET | `/products/:id` | Sí | admin, manager | `:id` = id interno; 404 si no existe |
