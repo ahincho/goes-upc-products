@@ -33,7 +33,7 @@ export function normalizePage(path: string): string {
 export function normalizeApiRoute(path: string): string {
   const clean = path.split(/[?#]/, 1)[0] || '/';
   const pattern = clean.replace(/^\/products\/\d+$/, '/products/:id').replace(/^\/categories\/[^/]+\//, '/categories/:code/');
-  return ['/auth/login', '/auth/me', '/products', '/products/:id', '/categories', '/categories/:code/subcategories'].includes(
+  return ['/auth/login', '/auth/logout', '/auth/me', '/products', '/products/:id', '/categories', '/categories/:code/subcategories'].includes(
     pattern,
   )
     ? pattern
