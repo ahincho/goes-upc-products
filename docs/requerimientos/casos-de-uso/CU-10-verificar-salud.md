@@ -66,6 +66,7 @@ Saber rápidamente si la API está viva y si puede atender, a mano o desde el he
 | RN-03 | El healthcheck del compose usa el liveness, no el readiness: con la base caída, reiniciar la API no arregla nada | HU-E2; [ADR-08](../../ADR.md) |
 | RN-04 | Cada comprobación tiene un tiempo límite para no colgar la sonda | ADR-08 |
 | RN-05 | PostgreSQL es crítico (`DOWN`, 503); el collector no lo es (`DEGRADED`, 200) | ADR-08 |
+| RN-06 | Con la telemetría encendida, el readiness también se exporta cada 15 s como la métrica `health.status` (2 `UP`, 1 `DEGRADED`, 0 `DOWN`), y Grafana alerta si queda `DOWN` o deja de llegar por más de 1 minuto | ADR-08 |
 
 ## Datos
 
@@ -109,3 +110,4 @@ Ninguna. La API es el servicio `api` del `docker-compose.yml`, en el perfil `app
 |---|---|
 | 2026-12-01 | Creación |
 | 2026-12-01 | Se alinea con el código: liveness y readiness por separado, estados UP, DEGRADED y DOWN, y reinicio con autoheal |
+| 2026-12-01 | La métrica `health.status` y sus alertas (RN-06) |
