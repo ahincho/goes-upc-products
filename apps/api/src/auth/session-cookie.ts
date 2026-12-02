@@ -24,8 +24,21 @@ export function readCookie(header: string | undefined, name: string): string | u
   for (const part of header.split(';')) {
     const index = part.indexOf('=');
     if (index > 0 && part.slice(0, index).trim() === name) {
-      return decodeURIComponent(part.slice(index + 1).trim());
+      return decodeCookieValue(part.slice(index + 1).trim());
     }
   }
   return undefined;
+}
+
+/**
+ * Un valor que no es percent-encoding válido (`%E0%A4%A`) haría lanzar `URIError` y la API respondería
+ * 500 (OWASP A10). Se devuelve tal cual: un JWT nunca lleva `%`, así que la verificación lo rechaza
+ * con 401 «El token no es válido», que es la respuesta correcta para una cookie manipulada.
+ */
+function decodeCookieValue(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }

@@ -55,7 +55,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const req = http.getRequest<AppRequest>();
     const res = http.getResponse<Response>();
     const { statusCode, message, details } = this.describe(exception);
-    // req.path no incluye la query: GET /auth/login lleva la contraseña ahí (SEC-02).
+    // req.path no incluye la query: lo que un cliente mande en ella no llega al log ni a la respuesta (SEC-02).
     const path = req.path;
 
     if (statusCode >= 500) {

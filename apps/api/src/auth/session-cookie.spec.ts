@@ -11,4 +11,8 @@ describe('session cookie', () => {
     expect(readCookie('a=1', 'catalogo_session')).toBeUndefined();
     expect(readCookie(undefined, 'catalogo_session')).toBeUndefined();
   });
+
+  it('returns a value that is not valid percent-encoding as is instead of throwing', () => {
+    expect(readCookie('catalogo_session=%E0%A4%A', 'catalogo_session')).toBe('%E0%A4%A');
+  });
 });
