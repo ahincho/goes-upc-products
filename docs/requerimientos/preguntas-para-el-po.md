@@ -89,7 +89,7 @@ Detalle: [DB-07](../observaciones/04-modelo-datos.md) y [API-02](../observacione
 
 ### 6. ¿Eliminar un producto es definitivo?
 
-**Hoy:** el sistema pide confirmación y, una vez confirmado, el producto se borra para siempre. No queda registro de quién lo borró ni de cuándo.
+**Hoy:** el sistema pide confirmación y, una vez confirmado, el producto se borra para siempre. En el catálogo no queda rastro. Solo el registro técnico de la API anota quién hizo el borrado y cuándo, y ese registro no es algo que el negocio pueda consultar.
 
 **Pregunta:** ¿necesitan recuperar un producto borrado por error, o saber quién lo borró?
 
@@ -142,3 +142,4 @@ Detalle: [SEC-03](../observaciones/01-seguridad.md).
 | Fecha | Cambio |
 |---|---|
 | 2026-12-01 | Creación, a partir de la revisión de las decisiones tomadas con un supuesto |
+| 2026-12-01 | Pregunta 6: el registro técnico de la API sí anota quién borró |
