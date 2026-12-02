@@ -222,3 +222,111 @@ groups:
           description: >-
             Revisar el panel Latencia p95 por ruta y SQL p95 del dashboard, y las trazas de más de
             100 ms en Tempo.
+
+  # Experiencia en el navegador (catalogo-web). Umbrales de Google para el p75 de los Web Vitals.
+  # Con poco tráfico no hay datos y no es una alerta.
+  - orgId: 1
+    name: catalogo-web
+    folder: Catálogo de Productos UPC
+    interval: 1m
+    rules:
+      - uid: catalogo-web-lcp
+        title: LCP p75 por encima de 2,5 s
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                histogram_quantile(0.75, sum by (le) (increase(browser_web_vital_duration_milliseconds_bucket{job="catalogo-web", web_vital_name="LCP"}[30m])))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [2500] }
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: El contenido principal tarda más de 2,5 s en mostrarse para 1 de cada 4 visitas
+          description: >-
+            El LCP p75 de los últimos 30 minutos supera el umbral de Google. Revisar el panel LCP
+            p75 por página del dashboard para ver qué página es.
+
+      - uid: catalogo-web-inp
+        title: INP p75 por encima de 200 ms
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                histogram_quantile(0.75, sum by (le) (increase(browser_web_vital_duration_milliseconds_bucket{job="catalogo-web", web_vital_name="INP"}[30m])))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [200] }
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: La interfaz tarda más de 200 ms en responder a clics y teclas
+          description: >-
+            El INP p75 de los últimos 30 minutos supera el umbral de Google: el navegador está ocupado
+            cuando el usuario interactúa. Revisar el panel INP del dashboard y los errores de JavaScript.
+
+      - uid: catalogo-web-js-errors
+        title: Errores de JavaScript en el navegador
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(browser_error_total{job="catalogo-web"}[10m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Más de 5 errores de JavaScript en 10 minutos en el navegador
+          description: >-
+            Errores no capturados o promesas rechazadas en el front. Revisar el panel Errores JS del
+            dashboard y reproducir en la página afectada con la consola abierta.
