@@ -8,7 +8,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 - **Actualización:** 2026-12-02: SEG-09 resuelto en el [PR #30](https://github.com/ahincho/goes-upc-products/pull/30), con las contraseñas semilla tomadas de la configuración.
 - **Actualización:** 2026-12-02: SEG-19 resuelto en la configuración del repositorio. El ruleset de `main` bloquea el force-push y el borrado.
 - **Actualización:** 2026-12-02: SEG-10 resuelto en el [PR #36](https://github.com/ahincho/goes-upc-products/pull/36), con un límite de intentos fallidos por cuenta y `TRUST_PROXY`.
-- **Actualización:** 2026-12-02: SEG-11 resuelto, con eventos de seguridad `security.*` en los logs y en el dashboard.
+- **Actualización:** 2026-12-02: SEG-11 resuelto en el [PR #44](https://github.com/ahincho/goes-upc-products/pull/44), con eventos de seguridad `security.*` en los logs y en el dashboard.
 
 ## Resumen
 
@@ -34,7 +34,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 | SEG-08 | — | Comentarios describían un `GET /auth/login` con la contraseña en la URL, que no existe | Info | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12) |
 | SEG-09 | A07 | Usuarios semilla con la contraseña pública del enunciado en cualquier entorno | Alta si se despliega | Resuelto | [PR #30](https://github.com/ahincho/goes-upc-products/pull/30): contraseñas desde `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD`; con `NODE_ENV=production` la API no arranca con las públicas. Prueba unitaria de `validateEnv` y prueba de humo de la imagen |
 | SEG-10 | A07 | Límite de intentos de login solo por IP, sin `trust proxy` ni bloqueo por cuenta | Media | Resuelto | [PR #36](https://github.com/ahincho/goes-upc-products/pull/36): `LoginAttemptsService`, 5 fallos en 15 minutos por cuenta, además de 10 intentos por minuto por IP. `TRUST_PROXY` obligatoria. Pruebas unitarias y e2e |
-| SEG-11 | A09 | Sin eventos de seguridad: quién inició o cerró sesión, desde qué IP, quién borró un producto | Media | Resuelto | `SecurityEvents`: eventos `security.*` con usuario, IP, `requestId` y resultado, en Loki y en la fila «Seguridad» del dashboard. Pruebas unitarias y e2e |
+| SEG-11 | A09 | Sin eventos de seguridad: quién inició o cerró sesión, desde qué IP, quién borró un producto | Media | Resuelto | [PR #44](https://github.com/ahincho/goes-upc-products/pull/44): `SecurityEvents`: eventos `security.*` con usuario, IP, `requestId` y resultado, en Loki y en la fila «Seguridad» del dashboard. Pruebas unitarias y e2e |
 | SEG-12 | A06 | `GET /products` devuelve todo el catálogo, sin paginación ni límite | Media | Abierto | `catalog/catalog.service.ts`, `listProducts()`. Relacionado con API-07 |
 | SEG-13 | A01 · A02 | Grafana aceptaba acceso anónimo **con rol Admin** y estaba publicado en `0.0.0.0:3300`; el collector, en `0.0.0.0:4318` | Alta | Resuelto | [PR #24](https://github.com/ahincho/goes-upc-products/pull/24): puertos en `127.0.0.1` y rol anónimo `Viewer`. El paso `check-compose-exposure` del CI falla si vuelve |
 | SEG-14 | A02 | `autoheal` monta el socket de Docker, que equivale a control total del host | Media | Aceptado | Documentado en el compose: solo local, perfil `app`. En producción lo hace el orquestador (ADR-08) |
@@ -141,7 +141,7 @@ El login solo tenía un límite de 10 intentos por minuto por IP. Un atacante co
 
 La observabilidad del [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) registraba cada petición con su `requestId`, pero no los eventos que importan para investigar un incidente: quién inició o cerró sesión, desde qué IP, quién usó una sesión cerrada o quién borró un producto.
 
-- **Cómo se resolvió** (opción A): `SecurityEvents` escribe con el logger de la API un evento estructurado por cada hecho de seguridad. Cada uno lleva `event`, `outcome`, el usuario, la IP y el `requestId`.
+- **Cómo se resolvió** ([PR #44](https://github.com/ahincho/goes-upc-products/pull/44), opción A): `SecurityEvents` escribe con el logger de la API un evento estructurado por cada hecho de seguridad. Cada uno lleva `event`, `outcome`, el usuario, la IP y el `requestId`.
 
   | Evento | Cuándo | Nivel |
   |---|---|---|
