@@ -5,7 +5,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 - **Referencia:** [OWASP Top 10:2025](https://owasp.org/Top10/).
 - **Primera revisión y verificación del estado:** 2026-12-01, sobre `main` en `3e90151`. Cada estado se comprobó leyendo el código de ese commit y, cuando se indica, con una prueba o una corrida del CI; no se dio por resuelto nada solo porque un PR lo decía.
 - **Actualización:** 2026-12-02, sobre `main` en `868a86d`: SEG-13 resuelto en el [PR #24](https://github.com/ahincho/goes-upc-products/pull/24).
-- **Actualización:** 2026-12-02: SEG-09 resuelto, con las contraseñas semilla tomadas de la configuración.
+- **Actualización:** 2026-12-02: SEG-09 resuelto en el [PR #30](https://github.com/ahincho/goes-upc-products/pull/30), con las contraseñas semilla tomadas de la configuración.
 
 ## Resumen
 
@@ -30,7 +30,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 | SEG-06 | A07 | Cerrar sesión no invalidaba el JWT: una copia servía hasta 8 h | Media | Resuelto | [PR #22](https://github.com/ahincho/goes-upc-products/pull/22): el `jti` se revoca hasta su `exp`. e2e de revocación |
 | SEG-07 | A10 | Una cookie de sesión mal codificada hacía responder 500 | Baja | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12): 401. e2e y prueba unitaria |
 | SEG-08 | — | Comentarios describían un `GET /auth/login` con la contraseña en la URL, que no existe | Info | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12) |
-| SEG-09 | A07 | Usuarios semilla con la contraseña pública del enunciado en cualquier entorno | Alta si se despliega | Resuelto | Contraseñas desde `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD`; con `NODE_ENV=production` la API no arranca con las públicas. Prueba unitaria de `validateEnv` y prueba de humo de la imagen |
+| SEG-09 | A07 | Usuarios semilla con la contraseña pública del enunciado en cualquier entorno | Alta si se despliega | Resuelto | [PR #30](https://github.com/ahincho/goes-upc-products/pull/30): contraseñas desde `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD`; con `NODE_ENV=production` la API no arranca con las públicas. Prueba unitaria de `validateEnv` y prueba de humo de la imagen |
 | SEG-10 | A07 | Límite de intentos de login solo por IP, sin `trust proxy` ni bloqueo por cuenta | Media | Abierto | `auth/auth.module.ts`: `ThrottlerModule`, 10 por minuto por IP, solo en el login |
 | SEG-11 | A09 | Sin eventos de seguridad: quién inició o cerró sesión, desde qué IP, quién borró un producto | Media | Parcial | Desde el [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) hay logs HTTP con `requestId` y redacción de cookies y credenciales; el 401 del login se registra sin usuario ni IP |
 | SEG-12 | A06 | `GET /products` devuelve todo el catálogo, sin paginación ni límite | Media | Abierto | `catalog/catalog.service.ts`, `listProducts()`. Relacionado con API-07 |
@@ -146,7 +146,7 @@ La imagen `grafana/otel-lgtm` activa por defecto el acceso anónimo con rol `Adm
 
 El enunciado exige `admin@prueba.local` y `manager@prueba.local` con contraseñas conocidas, y la carga los creaba con ellas en cualquier `NODE_ENV`: en un entorno desplegado eran credenciales por defecto.
 
-- **Cómo se resolvió** (opción A, en su variante estricta):
+- **Cómo se resolvió** ([PR #30](https://github.com/ahincho/goes-upc-products/pull/30), opción A, en su variante estricta):
   - Las contraseñas salen de `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD`, obligatorias como toda variable, de al menos 8 caracteres. `.env.example` trae las del enunciado, que sirven en desarrollo y en las pruebas.
   - Con `NODE_ENV=production`, `validateEnv` rechaza las contraseñas del enunciado y la API no arranca. El mensaje dice qué variable falla, sin repetir el valor.
   - La carga (`pnpm load` y `POST /load`) recibe las contraseñas por inyección: ya no hay contraseñas en el código de la carga.
