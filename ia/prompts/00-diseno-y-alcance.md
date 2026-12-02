@@ -150,6 +150,10 @@ El prompt pide crear la rama desde `origin/main`, revisar el diff de cada archiv
 
 **Resultado:** la IA mergeó el PR #35 tras confirmar en GitHub que seguía abierto. Como había entrado el PR #36 (límite de fallos por cuenta, SEG-10), actualizó CU-02, HU-03 (CA2) y D-03 con los dos límites de intentos: 10 por minuto por IP y 5 fallos en 15 minutos por cuenta.
 
+> Revisa nuevamente por favor, para poder tener todo cerrado vale?
+
+**Resultado:** revisión final sobre `main`: no hubo cambios de código posteriores, los enlaces funcionan y los estados del índice son coherentes. Se corrigieron tres textos: la fila de SEC-10 del README (faltaba el límite por cuenta), el estado de EXT-02 en `docs/extras` (describía un único `/health`) y la pregunta 6 para el PO, que decía que no quedaba registro de quién borra un producto, cuando el log de la API sí lo anota.
+
 ## Qué se aceptó, modificó o descartó (para `ia/README.md`)
 
 - **Modificado por la IA sobre el ADR original:** el ADR decía que Node 20 y 22 estaban deprecadas; la IA corrigió que la 22 sigue con soporte hasta abril de 2027. Se decidió desarrollar en 26 manteniendo compatibilidad con 22.
