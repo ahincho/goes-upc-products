@@ -6,7 +6,8 @@ import {
   type AuthenticationResult,
   type JwtClaims,
 } from '@nestjs/authentication';
-import type { AuthUser } from '../common/app-request.js';
+import type { AppRequest, AuthUser } from '../common/app-request.js';
+import { SecurityEvents, securityContext } from '../security/security-events.js';
 import { UsersService } from '../users/users.service.js';
 import { RevokedTokensService } from './revoked-tokens.service.js';
 import { readCookie, SESSION_COOKIE } from './session-cookie.js';
@@ -27,6 +28,7 @@ export class CookieJwtAuth extends AuthenticationProvider<AuthUser, JwtClaims> {
     private readonly users: UsersService,
     private readonly sessionTokens: SessionTokenVerifier,
     private readonly revokedTokens: RevokedTokensService,
+    private readonly securityEvents: SecurityEvents,
     registry: AuthenticationRegistry,
   ) {
     super();
@@ -42,6 +44,12 @@ export class CookieJwtAuth extends AuthenticationProvider<AuthUser, JwtClaims> {
     // La API siempre emite un jti; un token sin él no se podría revocar, así que no se acepta.
     if (!claims.jti) throw new AuthenticationError('token without jti');
     if (await this.revokedTokens.isRevoked(claims.jti)) {
+      // Alguien usa una cookie de una sesión ya cerrada: puede ser una copia robada (SEG-11).
+      const userId = Number(claims.sub);
+      this.securityEvents.record('security.session.revoked_used', securityContext(context.switchToHttp().getRequest<AppRequest>()), {
+        outcome: 'denied',
+        ...(Number.isInteger(userId) ? { userId } : {}),
+      });
       throw new AuthenticationError('session revoked', { code: SESSION_REVOKED });
     }
     const id = Number(claims.sub);

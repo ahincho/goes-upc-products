@@ -1,13 +1,21 @@
-import { ForbiddenException, Logger, type ArgumentsHost } from '@nestjs/common';
+import { ForbiddenException, Logger, NotFoundException, type ArgumentsHost } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
+import type { SecurityEvents } from '../security/security-events.js';
+import { UserRole } from '../users/user-role.enum.js';
 import { AllExceptionsFilter, type ErrorResponse } from './all-exceptions.filter.js';
 
 /** Ejecuta el filtro con una petición y una respuesta simuladas y devuelve el body enviado. */
-function respond(exception: unknown): ErrorResponse {
+function respond(exception: unknown, securityEvents?: SecurityEvents): ErrorResponse {
   const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
-  const req = { requestId: 'req-1', method: 'POST', path: '/products' };
+  const req = {
+    requestId: 'req-1',
+    method: 'POST',
+    path: '/products',
+    ip: '203.0.113.7',
+    user: { id: 2, username: 'manager@prueba.local', role: UserRole.Manager },
+  };
   const host = { switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }) } as unknown as ArgumentsHost;
-  new AllExceptionsFilter().catch(exception, host);
+  new AllExceptionsFilter(securityEvents).catch(exception, host);
   const body = res.json.mock.calls[0][0] as ErrorResponse;
   expect(res.status).toHaveBeenCalledWith(body.statusCode);
   return body;
@@ -44,6 +52,22 @@ describe('AllExceptionsFilter', () => {
 
   it('translates the authorization 403 of a manager (HU-04 CA4)', () => {
     expect(respond(new ForbiddenException())).toMatchObject({ statusCode: 403, message: 'No tienes permisos para esta acción' });
+  });
+
+  it('records a 403 as a security event with the user, the route and the IP (SEG-11)', () => {
+    const securityEvents = { record: vi.fn() };
+    respond(new ForbiddenException(), securityEvents as unknown as SecurityEvents);
+    expect(securityEvents.record).toHaveBeenCalledWith(
+      'security.access.denied',
+      { ip: '203.0.113.7', requestId: 'req-1' },
+      { outcome: 'denied', userId: 2, username: 'manager@prueba.local', method: 'POST', path: '/products' },
+    );
+  });
+
+  it('records no security event for other errors', () => {
+    const securityEvents = { record: vi.fn() };
+    respond(new NotFoundException(), securityEvents as unknown as SecurityEvents);
+    expect(securityEvents.record).not.toHaveBeenCalled();
   });
 
   it('hides the technical detail of an unexpected error (SEC-08)', () => {
