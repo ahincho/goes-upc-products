@@ -9,6 +9,15 @@ const valid = {
   JWT_AUDIENCE: 'catalogo-upc-web',
   CORS_ORIGIN: 'http://localhost:3001',
   NODE_ENV: 'development',
+  SEED_ADMIN_PASSWORD: 'Admin123!',
+  SEED_MANAGER_PASSWORD: 'Manager123!',
+};
+
+const production = {
+  ...valid,
+  NODE_ENV: 'production',
+  SEED_ADMIN_PASSWORD: 'una-clave-larga-del-despliegue',
+  SEED_MANAGER_PASSWORD: 'otra-clave-larga-del-despliegue',
 };
 
 describe('validateEnv', () => {
@@ -30,6 +39,8 @@ describe('validateEnv', () => {
         'JWT_AUDIENCE es obligatoria',
         'CORS_ORIGIN es obligatoria',
         'NODE_ENV es obligatoria',
+        'SEED_ADMIN_PASSWORD es obligatoria',
+        'SEED_MANAGER_PASSWORD es obligatoria',
       ]);
     }
   });
@@ -59,5 +70,37 @@ describe('validateEnv', () => {
 
   it.each(['0', '70000', '30.5', 'abc'])('rejects port %s', (port) => {
     expect(() => validateEnv({ ...valid, API_PORT: port })).toThrow(/API_PORT/);
+  });
+
+  describe('seed passwords (SEG-09)', () => {
+    it('accepts the public passwords of the brief outside production', () => {
+      expect(validateEnv(valid)).toMatchObject({ SEED_ADMIN_PASSWORD: 'Admin123!', SEED_MANAGER_PASSWORD: 'Manager123!' });
+      expect(() => validateEnv({ ...valid, NODE_ENV: 'test' })).not.toThrow();
+    });
+
+    it('accepts passwords of the deployment in production', () => {
+      expect(validateEnv(production)).toMatchObject({ SEED_ADMIN_PASSWORD: production.SEED_ADMIN_PASSWORD });
+    });
+
+    it.each([
+      ['SEED_ADMIN_PASSWORD', 'Admin123!'],
+      ['SEED_ADMIN_PASSWORD', 'Manager123!'],
+      ['SEED_MANAGER_PASSWORD', 'Manager123!'],
+      ['SEED_MANAGER_PASSWORD', 'Admin123!'],
+    ])('rejects %s set to a public password in production', (name, password) => {
+      expect(() => validateEnv({ ...production, [name]: password })).toThrow(
+        `${name} no puede ser una contraseña pública del enunciado con NODE_ENV=production`,
+      );
+    });
+
+    it('never repeats the rejected password in the message', () => {
+      expect(() => validateEnv({ ...production, SEED_ADMIN_PASSWORD: 'Admin123!' })).toThrow(
+        expect.objectContaining({ message: expect.not.stringContaining('Admin123!') }),
+      );
+    });
+
+    it('rejects a seed password shorter than 8 characters in any environment', () => {
+      expect(() => validateEnv({ ...valid, SEED_MANAGER_PASSWORD: 'corta' })).toThrow(/SEED_MANAGER_PASSWORD debe tener al menos 8 caracteres/);
+    });
   });
 });

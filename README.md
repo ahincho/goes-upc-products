@@ -40,7 +40,9 @@ Los archivos `.env` **no se versionan**: el repositorio solo incluye `.env.examp
 | `admin@prueba.local` | `Admin123!` | admin | Consultar, crear, editar y eliminar |
 | `manager@prueba.local` | `Manager123!` | manager | Solo consultar |
 
-Los crea `pnpm load`, con la contraseña guardada como hash bcrypt.
+Los crea `pnpm load`, con la contraseña guardada como hash bcrypt. Las contraseñas salen de `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD` del `.env`, que en `.env.example` traen estos valores. Con `NODE_ENV=production` la API no arranca con ellas, porque serían credenciales por defecto conocidas ([SEG-09](docs/SEGURIDAD.md)).
+
+Si ya tenías un `.env`, agrega esas dos variables desde `.env.example`: son obligatorias y sin ellas la API no arranca.
 
 ## Ejemplo de login
 
@@ -164,7 +166,9 @@ La salud tiene dos sondas con tres estados ([ADR-08](docs/ADR.md#adr-08--monitor
   - `DEGRADED` (200): cayó el collector de telemetría, y la API sigue atendiendo.
   - `DOWN` (503): no responde PostgreSQL.
 
-La API también corre como servicio del `docker-compose.yml`. Está en un perfil, así que `docker compose up -d` sigue levantando solo la base:
+La API también corre como servicio del `docker-compose.yml`. Está en un perfil, así que `docker compose up -d` sigue levantando solo la base.
+
+El servicio corre con `NODE_ENV=production`, así que antes de levantarlo hay que cambiar `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD` en el `.env` por contraseñas propias, de al menos 8 caracteres: con las del enunciado, la API no arranca y explica por qué. `pnpm load` crea los usuarios con esas contraseñas. Si ya existían, conservan la suya.
 
 ```bash
 pnpm env:init
@@ -232,28 +236,28 @@ Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*` y `G
 
 ## Supuestos y decisiones
 
-El correo de la prueba aclara que las historias las redactó un Product Owner no técnico y que se evalúa el criterio. Varias indicaciones del PDF son prácticas inseguras o incorrectas: **no se implementaron, ni siquiera mitigadas**. En cada caso se cubre la necesidad de negocio original. El análisis completo está en [docs/observaciones](docs/observaciones/README.md) y las decisiones de arquitectura en el [ADR](docs/ADR.md).
+El correo de la prueba aclara que las historias las redactó un Product Owner no técnico y que se evalúa el criterio. Varias indicaciones del PDF son prácticas inseguras o incorrectas: **no se implementaron, ni siquiera mitigadas**. La última columna dice qué necesitaba el negocio detrás de cada indicación y cómo se cubre; la única que hoy queda sin cubrir es la de las contraseñas. Las decisiones que le corresponden al Product Owner y que se tomaron con un supuesto están en [Preguntas para el Product Owner](docs/requerimientos/preguntas-para-el-po.md). El análisis completo está en [docs/observaciones](docs/observaciones/README.md) y las decisiones de arquitectura en el [ADR](docs/ADR.md).
 
-| Tema | El PDF pide | Se implementa | Por qué |
-|---|---|---|---|
-| Secreto del JWT (SEC-01) | El front envía `JWT_SECRET` en `X-Jwt-Secret` (desde `NEXT_PUBLIC_JWT_SECRET`) y la API firma con él | El secreto solo existe en la API; no hay header ni variable pública | Quien conoce el secreto fabrica un token de admin, y `NEXT_PUBLIC_` lo publica en el JavaScript del navegador |
-| Login (SEC-02) | `GET /auth/login?username=&password=` | Solo `POST /auth/login`, con las credenciales en el body | La URL queda en logs, historial y proxies |
-| Token en `localStorage` (SEC-05) | Guardarlo en `localStorage` | Cookie httpOnly, `SameSite=Strict`, emitida y borrada por la API | Un XSS no puede leerla; `SameSite=Strict` impide el CSRF |
-| Token en el body (SEC-06) | Enviarlo en el campo `token` en crear, editar y eliminar | Solo la cookie; un `token` en el body se ignora | Mezcla credenciales con datos y las deja en los logs |
-| Contraseñas (SEC-04) | Que soporte pueda leerlas desde la base | Hash bcrypt | Un acceso a la base expondría todas las contraseñas |
-| Expiración (SEC-03) | Token sin expiración | Expira según `JWT_EXPIRES_IN` (`8h`); el rol se vuelve a leer de la base en cada petición | Un token robado serviría para siempre |
-| Mensajes de login (SEC-10) | Distinguir usuario inexistente y contraseña incorrecta | «Usuario o contraseña incorrectos» en los dos casos, con el mismo tiempo de respuesta y límite de 10 intentos por minuto (429) | No se puede averiguar qué usuarios existen |
-| Eliminar (SEC-07) | `GET /products/:id/delete` | `DELETE /products/:id` | Un GET que borra se dispara con un enlace o un prefetch |
-| Auditoría (SEC-09) | El front envía fechas y usuarios | La API pone la hora del servidor y el usuario de la sesión; si el cliente los envía, 400 | El cliente podría falsearla |
-| Error 500 (SEC-08) | Devolver el mensaje técnico completo | Mensaje genérico con `requestId`; el detalle solo va al log | Un stack trace expone la estructura interna |
-| CORS (SEC-11) | Cualquier origen | Solo `CORS_ORIGIN`, con credenciales | Ningún otro sitio puede llamar a la API desde el navegador |
-| `.env` (SEC-12) | Subirlo al repositorio | Solo `.env.example` y `pnpm env:init` | No publicar secretos, ni siquiera de prueba |
-| UPC repetido (API-01) | El front descarga todo el catálogo y revisa antes de enviar | El front no descarga nada: la base garantiza la unicidad y el 409 se muestra en el campo | La lista puede estar desactualizada y no escala |
-| Carga por endpoint (API-05) | `POST /load` sin token | `pnpm load` como mecanismo principal; `POST /load` solo para admin | Una escritura masiva no se expone sin autenticación |
-| UPC (DB-01) | Guardarlo como número | `char(12)` con `CHECK` de 12 dígitos | Un número pierde los ceros a la izquierda |
-| Carga (CSV-01) | Cargar todas las filas tal como vienen | Todas quedan en staging; al catálogo pasan las que cumplen las reglas | Las dos exigencias se contradicen con el CSV entregado |
-| Pruebas (ADR-13) | Jest | Vitest, el runner de NestJS 12 | Misma API de pruebas; Jest sobre ESM es experimental |
-| Node.js (ENV-01) | 20 o 22 LTS | Compatible desde 22 (`.nvmrc`), verificado con una instalación limpia; la 20 ya no tiene soporte | Se desarrolló en 26 sin usar APIs exclusivas |
+| Tema | El PDF pide | Se implementa | Por qué | Necesidad del negocio y cómo se cubre |
+|---|---|---|---|---|
+| Secreto del JWT (SEC-01) | El front envía `JWT_SECRET` en `X-Jwt-Secret` (desde `NEXT_PUBLIC_JWT_SECRET`) y la API firma con él | El secreto solo existe en la API; no hay header ni variable pública | Quien conoce el secreto fabrica un token de admin, y `NEXT_PUBLIC_` lo publica en el JavaScript del navegador | Ninguna de negocio: es una indicación técnica. Si se busca poder cambiar el secreto, se cambia en el `.env` de la API sin tocar el front |
+| Login (SEC-02) | `GET /auth/login?username=&password=` | Solo `POST /auth/login`, con las credenciales en el body | La URL queda en logs, historial y proxies | Entrar con usuario y contraseña: la pantalla de login funciona igual |
+| Token en `localStorage` (SEC-05) | Guardarlo en `localStorage` | Cookie httpOnly, `SameSite=Strict`, emitida y borrada por la API | Un XSS no puede leerla; `SameSite=Strict` impide el CSRF | No perder la sesión al recargar: la cookie se mantiene entre recargas |
+| Token en el body (SEC-06) | Enviarlo en el campo `token` en crear, editar y eliminar | Solo la cookie; un `token` en el body se ignora | Mezcla credenciales con datos y las deja en los logs | Que solo un usuario autenticado modifique el catálogo: la cookie autentica cada escritura |
+| Contraseñas (SEC-04) | Que soporte pueda leerlas desde la base | Hash bcrypt | Un acceso a la base expondría todas las contraseñas | Devolverle el acceso a quien olvidó su contraseña. **Hoy no está cubierta**: el restablecimiento ([CU-11](docs/requerimientos/casos-de-uso/CU-11-restablecer-contrasena.md)) está diseñado, pero no implementado |
+| Expiración (SEC-03) | Token sin expiración | Expira según `JWT_EXPIRES_IN` (`8h`); el rol se vuelve a leer de la base en cada petición | Un token robado serviría para siempre | No iniciar sesión a cada rato: 8 h cubren una jornada de trabajo |
+| Mensajes de login (SEC-10) | Distinguir usuario inexistente y contraseña incorrecta | «Usuario o contraseña incorrectos» en los dos casos, con el mismo tiempo de respuesta y límite de 10 intentos por minuto (429) | No se puede averiguar qué usuarios existen | Que el usuario sepa que no pudo entrar: el mensaje le pide revisar los dos datos |
+| Eliminar (SEC-07) | `GET /products/:id/delete` | `DELETE /products/:id` | Un GET que borra se dispara con un enlace o un prefetch | Borrar con un clic desde la tabla: botón «Eliminar» con confirmación |
+| Auditoría (SEC-09) | El front envía fechas y usuarios | La API pone la hora del servidor y el usuario de la sesión; si el cliente los envía, 400 | El cliente podría falsearla | Saber quién y cuándo dio de alta o modificó un producto: queda registrado y nadie lo puede falsear |
+| Error 500 (SEC-08) | Devolver el mensaje técnico completo | Mensaje genérico con `requestId`; el detalle solo va al log | Un stack trace expone la estructura interna | Diagnosticar un fallo: el aviso muestra un `requestId` que soporte busca en el log |
+| CORS (SEC-11) | Cualquier origen | Solo `CORS_ORIGIN`, con credenciales | Ningún otro sitio puede llamar a la API desde el navegador | Que el front use la API: el front configurado funciona igual |
+| `.env` (SEC-12) | Subirlo al repositorio | Solo `.env.example` y `pnpm env:init` | No publicar secretos, ni siquiera de prueba | Levantar el proyecto sin configurar nada: `pnpm env:init` crea el `.env` con un comando |
+| UPC repetido (API-01) | El front descarga todo el catálogo y revisa antes de enviar | El front no descarga nada: la base garantiza la unicidad y el 409 se muestra en el campo | La lista puede estar desactualizada y no escala | Enterarse del duplicado sin perder lo escrito: el aviso aparece junto al campo y el formulario conserva los datos |
+| Carga por endpoint (API-05) | `POST /load` sin token | `pnpm load` como mecanismo principal; `POST /load` solo para admin | Una escritura masiva no se expone sin autenticación | Instalar fácil: la carga es un solo comando |
+| UPC (DB-01) | Guardarlo como número | `char(12)` con `CHECK` de 12 dígitos | Un número pierde los ceros a la izquierda | Que ocupe poco y se busque rápido: el índice único busca igual de rápido y la diferencia es de unos bytes por producto |
+| Carga (CSV-01) | Cargar todas las filas tal como vienen | Todas quedan en staging; al catálogo pasan las que cumplen las reglas | Las dos exigencias se contradicen con el CSV entregado | No perder ningún registro: las 120 filas quedan guardadas, y las 11 que no cumplen las reglas quedan apartadas con su motivo |
+| Pruebas (ADR-13) | Jest | Vitest, el runner de NestJS 12 | Misma API de pruebas; Jest sobre ESM es experimental | Pruebas ejecutables con un comando: `pnpm test` |
+| Node.js (ENV-01) | 20 o 22 LTS | Compatible desde 22 (`.nvmrc`), verificado con una instalación limpia; la 20 ya no tiene soporte | Se desarrolló en 26 sin usar APIs exclusivas | Que el evaluador lo levante con su Node: funciona desde la 22 LTS |
 
 Otros supuestos:
 

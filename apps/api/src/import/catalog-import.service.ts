@@ -1,13 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { relative } from 'node:path';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { DataSource, type EntityManager } from 'typeorm';
 import { REPO_ROOT } from '../config/env.paths.js';
 import { classifyRows, type ClassifiedRow } from './csv/classify-rows.js';
 import { readCsv } from './csv/csv-reader.js';
 import { ImportRowStatus } from './import-row-status.enum.js';
-import { BCRYPT_ROUNDS, CATEGORY_NAMES, SEED_USERS } from './seed.js';
+import { BCRYPT_ROUNDS, CATEGORY_NAMES, SEED_PASSWORDS, seedUsers, type SeedPasswords } from './seed.js';
 
 export interface ImportSummary {
   runId: number;
@@ -27,12 +27,16 @@ export interface ImportSummary {
  */
 @Injectable()
 export class CatalogImportService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    @Inject(SEED_PASSWORDS) private readonly seedPasswords: SeedPasswords,
+  ) {}
 
   async run(filePath: string): Promise<ImportSummary> {
     const content = await readFile(filePath, 'utf8');
     const rows = classifyRows(readCsv(content));
-    const passwordHashes = await Promise.all(SEED_USERS.map((user) => bcrypt.hash(user.password, BCRYPT_ROUNDS)));
+    const users = seedUsers(this.seedPasswords);
+    const passwordHashes = await Promise.all(users.map((user) => bcrypt.hash(user.password, BCRYPT_ROUNDS)));
     const sourceFile = relative(REPO_ROOT, filePath).replaceAll('\\', '/');
 
     return this.dataSource.transaction(async (manager) => {
@@ -46,7 +50,7 @@ export class CatalogImportService {
       const subcategories = await this.insertSubcategories(manager, valid);
       const insertedUpcs = await this.insertProducts(manager, valid);
       await this.insertImportRows(manager, runId, rows, insertedUpcs);
-      const users = await this.upsertUsers(manager, passwordHashes);
+      const userCounts = await this.upsertUsers(manager, users, passwordHashes);
 
       const summary: ImportSummary = {
         runId,
@@ -55,7 +59,7 @@ export class CatalogImportService {
         categories,
         subcategories,
         products: { inserted: insertedUpcs.size, skipped: valid.length - insertedUpcs.size },
-        users,
+        users: userCounts,
         rejected: rows
           .filter((row) => row.product === null)
           .map((row) => ({ line: row.lineNumber, sourceId: row.sourceId, reasons: row.reasons })),
@@ -149,13 +153,13 @@ export class CatalogImportService {
   }
 
   /** Crea los usuarios del PDF; si ya existen, actualiza el rol y conserva la contraseña. */
-  private async upsertUsers(manager: EntityManager, passwordHashes: string[]) {
+  private async upsertUsers(manager: EntityManager, users: ReturnType<typeof seedUsers>, passwordHashes: string[]) {
     const result = (await manager.query(
       `INSERT INTO users (username, password_hash, role)
        SELECT * FROM unnest($1::varchar[], $2::varchar[], $3::user_role[])
        ON CONFLICT (username) DO UPDATE SET role = EXCLUDED.role, updated_at = now()
        RETURNING (xmax = 0) AS created`,
-      [SEED_USERS.map((user) => user.username), passwordHashes, SEED_USERS.map((user) => user.role)],
+      [users.map((user) => user.username), passwordHashes, users.map((user) => user.role)],
     )) as Array<{ created: boolean }>;
     const created = result.filter((row) => row.created).length;
     return { created, updated: result.length - created };

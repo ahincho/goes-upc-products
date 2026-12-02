@@ -110,7 +110,7 @@ Opción B (2026-12-01): el token expira según `JWT_EXPIRES_IN`, `8h` en el `.en
 | Tipo | Seguridad |
 | Severidad | Crítica |
 | Fuente | PDF §7 ("Soporte necesita poder consultar la contraseña de un usuario cuando la olvide") |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | DB-06 |
 
 **Qué pide o contiene la fuente**
@@ -130,7 +130,7 @@ B. Este punto no se negocia; se explica en "Supuestos y decisiones" y en la defe
 Ninguno funcional: el login con `Admin123!` y `Manager123!` funciona igual.
 
 **Decisión final**
-_Pendiente._
+Opción B (2026-12-01): contraseñas con hash bcrypt (`bcryptjs`); nadie puede leerlas desde la base. Reflejada en el README («Supuestos y decisiones») y en ADR-09.
 
 ---
 
@@ -333,7 +333,7 @@ Con B, un evaluador que pruebe CA2 al pie de la letra verá un único mensaje. D
 | Tipo | Seguridad |
 | Severidad | Media |
 | Fuente | HU-03 notas ("La API debe aceptar peticiones desde cualquier origen") |
-| Estado | Pendiente de revisión |
+| Estado | Decidida |
 | Relacionada con | SEC-01 |
 
 **Qué pide o contiene la fuente**
@@ -353,7 +353,7 @@ B. Si se implementa el BFF de SEC-01 (opción C), el navegador ni siquiera llama
 Ninguno con la configuración por defecto.
 
 **Decisión final**
-_Pendiente._
+Opción B (2026-12-01): CORS solo para el origen de `CORS_ORIGIN`, con credenciales. No hay BFF: el navegador llama a la API con la cookie httpOnly. Reflejada en el README y validada al arrancar.
 
 ---
 

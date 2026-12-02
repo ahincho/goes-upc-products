@@ -12,13 +12,30 @@ export const CATEGORY_NAMES: Readonly<Record<string, string>> = {
   SNK: 'Snacks',
 };
 
+/** Contraseñas de los usuarios semilla, tomadas de `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD`. */
+export interface SeedPasswords {
+  admin: string;
+  manager: string;
+}
+
+/** Token de inyección de las contraseñas semilla: la carga no lee la configuración por su cuenta. */
+export const SEED_PASSWORDS = Symbol('SEED_PASSWORDS');
+
 /**
- * Usuarios de prueba que exige el PDF (§7). Son credenciales públicas del enunciado, no secretos.
- * La contraseña se guarda como hash bcrypt (SEC-04).
+ * Contraseñas que publica el PDF (§7) para los usuarios de prueba. Sirven en desarrollo y en las
+ * pruebas; `validateEnv` las rechaza con `NODE_ENV=production` (SEG-09).
  */
-export const SEED_USERS: ReadonlyArray<{ username: string; password: string; role: UserRole }> = [
-  { username: 'admin@prueba.local', password: 'Admin123!', role: UserRole.Admin },
-  { username: 'manager@prueba.local', password: 'Manager123!', role: UserRole.Manager },
-];
+export const PUBLIC_SEED_PASSWORDS: readonly string[] = ['Admin123!', 'Manager123!'];
+
+/**
+ * Usuarios de prueba que exige el PDF (§7), con la contraseña que da la configuración. La
+ * contraseña se guarda como hash bcrypt (SEC-04).
+ */
+export function seedUsers(passwords: SeedPasswords): ReadonlyArray<{ username: string; password: string; role: UserRole }> {
+  return [
+    { username: 'admin@prueba.local', password: passwords.admin, role: UserRole.Admin },
+    { username: 'manager@prueba.local', password: passwords.manager, role: UserRole.Manager },
+  ];
+}
 
 export const BCRYPT_ROUNDS = 10;

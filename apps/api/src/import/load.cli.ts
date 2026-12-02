@@ -1,7 +1,7 @@
 // pnpm load [ruta-del-csv]: carga inicial desde la línea de comandos (mecanismo principal, ADR-05).
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import dataSource from '../database/data-source.js';
+import dataSource, { env } from '../database/data-source.js';
 import { DEFAULT_CSV_FILE } from '../config/env.paths.js';
 import { CatalogImportService, type ImportSummary } from './catalog-import.service.js';
 
@@ -31,7 +31,8 @@ async function main(): Promise<void> {
   }
   try {
     if (await dataSource.showMigrations()) throw new Error('Hay migraciones pendientes: ejecuta pnpm db:migrate antes de la carga');
-    printSummary(await new CatalogImportService(dataSource).run(file));
+    const seedPasswords = { admin: env.SEED_ADMIN_PASSWORD, manager: env.SEED_MANAGER_PASSWORD };
+    printSummary(await new CatalogImportService(dataSource, seedPasswords).run(file));
   } finally {
     await dataSource.destroy();
   }

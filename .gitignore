@@ -22,6 +22,12 @@ take-home/
 .env.*
 !.env.example
 
+# Configuración de Claude
+/claude-harness
+
+# Cookies del ejemplo de login con curl (README)
+cookies*.txt
+
 # Editor / SO
 .DS_Store
 Thumbs.db
