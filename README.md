@@ -187,6 +187,12 @@ docker compose --profile observability up -d   # collector (4318) y Grafana (330
 pnpm dev
 ```
 
+Grafana y el collector se publican solo en `127.0.0.1`. Sin sesión, Grafana muestra los dashboards en modo lectura. Para _Explore_ o para editar, entra como `admin` con la contraseña de `GRAFANA_ADMIN_PASSWORD` del `.env`. Si esa variable falta, Grafana no arranca y su log dice por qué.
+
+- **Persistencia:** las métricas, los logs, las trazas y la base de Grafana viven en el volumen `lgtm-data`, así que sobreviven a recrear el contenedor. `docker compose --profile observability down -v` los borra.
+- **Cambiar la contraseña:** solo se aplica al crear el volumen. Para cambiarla después, borra el volumen o ejecuta `docker exec -e GF_PATHS_DATA=/data/grafana/data prueba-upc-lgtm /otel-lgtm/grafana/bin/grafana cli --homepath /otel-lgtm/grafana admin reset-admin-password <nueva>`. Sin `GF_PATHS_DATA`, el comando dice que cambió la contraseña, pero la cambia en otra base.
+- **Estado del collector:** `curl http://127.0.0.1:13133/` responde 200 si está listo.
+
 El dashboard **Catálogo de Productos UPC** (`http://localhost:3300/d/catalogo-upc`) reúne lo principal de la API y del front: tasa, errores y latencia por ruta, PostgreSQL, Web Vitals, errores vistos por el usuario, runtime de Node, logs y trazas. El front mide en el navegador y envía sus métricas a su propio servidor (`/api/telemetry`), nunca directo al collector: así usa el HTTPS del sitio y el collector no queda expuesto.
 
 Para explorar en Grafana, _Explore_:
@@ -195,7 +201,7 @@ Para explorar en Grafana, _Explore_:
 - **Loki:** los logs con `service_name="catalogo-api"`; cada línea trae su `trace_id`.
 - **Prometheus:** `http_server_request_duration_seconds` por `http_route` y código de respuesta.
 
-Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*` de su `.env.example`: `OTEL_SDK_DISABLED` es obligatoria y sin ella la API o el front no arrancan.
+Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*` y `GRAFANA_ADMIN_PASSWORD` de su `.env.example`: `OTEL_SDK_DISABLED` es obligatoria y sin ella la API o el front no arrancan.
 
 ## Scripts
 

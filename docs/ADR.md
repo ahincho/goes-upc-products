@@ -308,6 +308,12 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
   - `otel-collector` (`otel/opentelemetry-collector-contrib`), que recibe OTLP/HTTP en el puerto 4318, protege su memoria con `memory_limiter`, agrupa en lotes y reenvía. Su configuración está en `infra/otel/collector.yaml`.
   - `lgtm` (`grafana/otel-lgtm`): Grafana en `http://localhost:3300` con **Tempo** (trazas), **Loki** (logs) y **Prometheus** (métricas) ya conectados entre sí.
 - No arranca por defecto: `docker compose up -d` sigue levantando solo la base. Para verlo: `docker compose --profile observability up -d` y `OTEL_SDK_DISABLED=false`.
+- **Acceso y datos del stack local:**
+  - **Red:** Grafana (3300), OTLP (4318) y el estado del collector (13133) se publican solo en `127.0.0.1`, como la base y la API.
+  - **Acceso a Grafana:** la imagen trae el acceso anónimo con rol Admin. Aquí el anónimo es Viewer: ve los dashboards y no edita nada.
+  - **Usuario admin:** su contraseña sale de `GRAFANA_ADMIN_PASSWORD` y es obligatoria. La valida el arranque del contenedor, porque un `${VAR:?}` del compose rompería todos los comandos, también el de la base sola.
+  - **Persistencia:** las métricas, los logs, las trazas y la base de Grafana viven en el volumen `lgtm-data` y sobreviven a recrear el contenedor. El dashboard no depende del volumen: se carga del repositorio en cada arranque.
+  - **Estado del collector:** su imagen no trae shell ni cliente HTTP, así que Docker no puede ejecutarle un healthcheck. La extensión `health_check` publica su estado en `127.0.0.1:13133`, y la API lo ve como `DEGRADED` en el readiness.
 - Métricas disponibles: `http.server.request.duration` por ruta y código de respuesta (tasa, errores y latencia de cada endpoint), duración de las consultas a PostgreSQL, las del navegador (Web Vitals, llamadas a la API, errores de JavaScript) y las del runtime de Node de la API y del servidor de Next.js.
 - **Dashboard "Catálogo de Productos UPC"**, versionado en `infra/grafana/dashboards/catalogo.json` y cargado por provisioning al arrancar Grafana:
   - API: peticiones por segundo, porcentaje de 5xx, rechazos 401 y 403, latencia p95 total y por ruta, y PostgreSQL (consultas por segundo, latencia p95 y pool de conexiones).
@@ -317,7 +323,7 @@ El extra HU-E2 pide un endpoint `/health` con el estado de la API y de la base d
   - Se edita en el JSON: la interfaz no guarda los cambios (`allowUiUpdates: false`), para que el dashboard del repositorio sea la única versión.
 
 **Para producción**
-`grafana/otel-lgtm` está pensado para desarrollo y demos: guarda los datos dentro del contenedor y no tiene alta disponibilidad. En producción la API no cambia; solo cambian los exportadores del collector:
+`grafana/otel-lgtm` está pensado para desarrollo y demos: guarda todo en un solo volumen local, sin retención configurada ni alta disponibilidad. En producción la API no cambia; solo cambian los exportadores del collector:
 
 | Escenario | Backend detrás del collector |
 |---|---|
