@@ -1,0 +1,180 @@
+# Revisión de seguridad (OWASP Top 10:2025)
+
+Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front Next.js, imagen Docker, `docker-compose.yml`, dependencias y pipeline. No es la misma lista que [`observaciones/`](observaciones/README.md). Aquella analizó el enunciado antes de desarrollar (IDs `SEC-xx`); esta revisa el código (IDs `SEG-xx`).
+
+- **Referencia:** [OWASP Top 10:2025](https://owasp.org/Top10/).
+- **Primera revisión y verificación del estado:** 2026-12-01, sobre `main` en `3e90151`. Cada estado se comprobó leyendo el código de ese commit y, cuando se indica, con una prueba o una corrida del CI; no se dio por resuelto nada solo porque un PR lo decía.
+
+## Resumen
+
+| Estado | Cantidad | Hallazgos |
+|---|---|---|
+| Resuelto | 8 | SEG-01 a SEG-08 |
+| Abierto | 6 | SEG-09, SEG-10, SEG-12, SEG-13, SEG-17, SEG-19 |
+| Parcial | 1 | SEG-11 |
+| Aceptado | 4 | SEG-14, SEG-15, SEG-16, SEG-18 |
+
+**Para resolver primero:** SEG-13 (Grafana administrable sin credenciales desde la red) y SEG-09 (usuarios con contraseña pública si se despliega).
+
+## Hallazgos
+
+| ID | OWASP | Hallazgo | Severidad | Estado | Dónde se resolvió o cómo se verifica |
+|---|---|---|---|---|---|
+| SEG-01 | A02 | Sin cabeceras de seguridad en la API ni en el front; los dos anunciaban `X-Powered-By` | Alta | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12). e2e `security headers` y prueba de humo de la imagen en el CI |
+| SEG-02 | A02 | Postgres, Adminer y la API publicados en todas las interfaces, con la contraseña de ejemplo | Alta | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12): `127.0.0.1` en el compose. Los servicios agregados después están en SEG-13 |
+| SEG-03 | A02 | La imagen de la API corría como root y con las herramientas de desarrollo | Media | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12). La prueba de humo del CI falla si corre como root o puede escribir su código |
+| SEG-04 | A03 | Sin CI: nada corría pruebas, auditoría ni análisis en un PR | Alta | Resuelto | [PR #14](https://github.com/ahincho/goes-upc-products/pull/14): CI, CodeQL, Dependabot y `pnpm audit`. Ruleset `main-required-checks` con 6 checks requeridos |
+| SEG-05 | A05 | `/login?motivo=` mostraba cualquier texto de la URL (inyección de contenido) | Baja | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12): la URL lleva un código que se traduce a un texto fijo |
+| SEG-06 | A07 | Cerrar sesión no invalidaba el JWT: una copia servía hasta 8 h | Media | Resuelto | [PR #22](https://github.com/ahincho/goes-upc-products/pull/22): el `jti` se revoca hasta su `exp`. e2e de revocación |
+| SEG-07 | A10 | Una cookie de sesión mal codificada hacía responder 500 | Baja | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12): 401. e2e y prueba unitaria |
+| SEG-08 | — | Comentarios describían un `GET /auth/login` con la contraseña en la URL, que no existe | Info | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12) |
+| SEG-09 | A07 | Usuarios semilla con contraseña pública (`Admin123!`) en cualquier entorno | Alta si se despliega | Abierto | `import/seed.ts`; `pnpm load` y `POST /load` los crean también con `NODE_ENV=production` |
+| SEG-10 | A07 | Límite de intentos de login solo por IP, sin `trust proxy` ni bloqueo por cuenta | Media | Abierto | `auth/auth.module.ts`: `ThrottlerModule`, 10 por minuto por IP, solo en el login |
+| SEG-11 | A09 | Sin eventos de seguridad: quién inició o cerró sesión, desde qué IP, quién borró un producto | Media | Parcial | Desde el [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) hay logs HTTP con `requestId` y redacción de cookies y credenciales; el 401 del login se registra sin usuario ni IP |
+| SEG-12 | A06 | `GET /products` devuelve todo el catálogo, sin paginación ni límite | Media | Abierto | `catalog/catalog.service.ts`, `listProducts()`. Relacionado con API-07 |
+| SEG-13 | A01 · A02 | Grafana acepta acceso anónimo **con rol Admin** y está publicado en `0.0.0.0:3300`; el collector, en `0.0.0.0:4318` | Alta | Abierto | Verificado contra el contenedor: `/api/admin/settings` y `/api/datasources` responden 200 sin credenciales |
+| SEG-14 | A02 | `autoheal` monta el socket de Docker, que equivale a control total del host | Media | Aceptado | Documentado en el compose: solo local, perfil `app`. En producción lo hace el orquestador (ADR-08) |
+| SEG-15 | A05 | La CSP del front permite scripts inline (`'unsafe-inline'`, sin nonces) | Baja | Aceptado | `apps/web/next.config.ts`. Una CSP con nonces exige render dinámico |
+| SEG-16 | A02 | El compose conserva valores por defecto (`prueba123`) para la base | Baja | Aceptado | Es el compose entregado con la prueba; mitigado por SEG-02 |
+| SEG-17 | A03 | Imágenes base fijadas por etiqueta, no por digest | Baja | Abierto | `node`, `postgres`, `adminer`, `autoheal`, `otel-collector` y `otel-lgtm`. Dependabot actualiza las etiquetas |
+| SEG-18 | A03 | `@nestjs/authentication` y `@nestjs/authorization` son versiones 0.1.x | Baja | Aceptado | Son el núcleo de la autenticación: revisar las notas de cada versión antes de subirlas |
+| SEG-19 | A08 | El ruleset de `main` no bloquea force-push ni borrado, ni exige la rama al día | Baja | Abierto | Ruleset `main-required-checks`: solo exige los checks |
+
+## Detalle de los abiertos y cómo resolverlos
+
+Cada hallazgo abierto trae una o dos formas de resolverlo. La **recomendada** va primero. El orden es el de prioridad.
+
+| Prioridad | Hallazgo | Recomendada | Esfuerzo |
+|---|---|---|---|
+| 1 | SEG-13 Grafana | Puertos en `127.0.0.1` y rol anónimo `Viewer` | Compose, minutos |
+| 2 | SEG-09 Usuarios semilla | Contraseñas desde variables de entorno en producción | API y `.env.example`, horas |
+| 3 | SEG-19 Ruleset | Bloquear force-push y borrado | Configuración de GitHub, minutos |
+| 4 | SEG-10 Límite de login | Segundo límite por cuenta y `trust proxy` configurable | API, horas |
+| 5 | SEG-11 Eventos de seguridad | Log estructurado `security.*` | API, horas |
+| 6 | SEG-12 Paginación | Tope en el servidor sin cambiar el contrato | API, horas |
+| 7 | SEG-17 Digest de imágenes | Digest en el `Dockerfile` de la API | Docker, minutos |
+
+### SEG-13 · Grafana administrable sin credenciales desde la red
+
+La imagen `grafana/otel-lgtm` activa por defecto `GF_AUTH_ANONYMOUS_ENABLED=true` con `GF_AUTH_ANONYMOUS_ORG_ROLE=Admin` (lo hace el `run-grafana.sh` de la imagen). Además, el compose publica Grafana (`3300`) y el collector (`4318`) en todas las interfaces. Con `docker compose --profile observability up`, cualquiera en la misma red puede:
+
+- leer los logs y trazas de la API;
+- cambiar fuentes de datos, usuarios o configuración;
+- inyectar telemetría falsa en el collector.
+
+- **Opción A (recomendada):**
+  - Publicar `127.0.0.1:3300:3000` y `127.0.0.1:4318:4318`, como el resto de los servicios. El puerto del collector se mantiene porque `pnpm dev` exporta a `localhost:4318`. La API en contenedor usa la red interna y no lo necesita.
+  - Poner `GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer`. El dashboard sigue abriendo sin login, pero ya no se puede administrar Grafana.
+  - **Cómo se verifica:** sin credenciales, `/api/admin/settings` responde 403, y desde otra máquina los dos puertos rechazan la conexión.
+  - Se puede agregar al CI con un `docker compose config` que falle si algún puerto no lleva `127.0.0.1`.
+- **Opción B:**
+  - Desactivar el acceso anónimo (`GF_AUTH_ANONYMOUS_ENABLED=false`).
+  - Tomar la contraseña del administrador de una variable obligatoria del `.env` (`GF_SECURITY_ADMIN_PASSWORD`).
+  - Es más estricto, pero obliga a iniciar sesión para ver el dashboard de la demo.
+
+### SEG-09 · Usuarios semilla con contraseña pública
+
+El enunciado exige `admin@prueba.local` y `manager@prueba.local` con contraseñas conocidas. En desarrollo eso es lo esperado; en un entorno desplegado son credenciales por defecto. La carga los crea si no existen (y conserva la contraseña si ya existen) en cualquier `NODE_ENV`. El `api` del compose corre con `NODE_ENV=production`, así que la solución no puede simplemente dejar de crearlos en producción sin romper la evaluación con Docker.
+
+- **Opción A (recomendada):**
+  - Las contraseñas de los usuarios semilla salen de `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD`.
+  - `env.validation.ts` las exige con `NODE_ENV=production` y rechaza en ese entorno los valores del enunciado.
+  - En desarrollo y en las pruebas se mantienen los valores del enunciado, y `.env.example` los documenta.
+  - Para el compose entregado, el `.env` de la evaluación las define.
+- **Opción B:**
+  - Una variable `SEED_USERS` (`true` o `false`) obligatoria que decide si la carga crea los usuarios.
+  - En un despliegue real se pone en `false`, y el primer administrador se crea con un comando explícito (`pnpm user:create`).
+  - Es más limpio para producción, pero agrega un comando y un paso al despliegue.
+
+### SEG-10 · Límite de intentos de login
+
+El límite es de 10 intentos por minuto por IP, solo en el login, guardado en la memoria de cada instancia. Tiene tres problemas:
+
+- Detrás de un proxy sin `trust proxy`, todos los clientes comparten la IP del proxy: un atacante agota el límite y bloquea el login de todos.
+- Con `trust proxy` mal configurado, `X-Forwarded-For` permite saltarse el límite.
+- Un atacante con muchas IP puede probar contraseñas de una cuenta sin tope.
+
+Hoy la API se publica sin proxy, así que el primer punto todavía no aplica.
+
+- **Opción A (recomendada):**
+  - Agregar en `ThrottlerModule` un segundo límite, por cuenta, cuyo `getTracker` use el `username` normalizado del cuerpo. Por ejemplo, 5 intentos cada 15 minutos: un usuario legítimo entra al primer o segundo intento.
+  - Agregar una variable `TRUST_PROXY` con el número exacto de saltos, en `0` por defecto, que se aplica con `app.set('trust proxy', n)`.
+  - El bloqueo por cuenta es temporal, para que nadie pueda dejar fuera a un usuario de forma permanente.
+- **Opción B:**
+  - Guardar los intentos fallidos en la base (`failed_attempts` y `locked_until` en `users`), con un retardo que crece en cada fallo.
+  - Sobrevive a un reinicio y vale con varias réplicas, que el límite en memoria no cubre.
+  - Exige una migración y más lógica.
+
+### SEG-11 · Eventos de seguridad
+
+La observabilidad del [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) ya registra cada petición con su `requestId`, y redacta las cookies, `Authorization` y las credenciales en la URL. Falta un registro explícito de los eventos que importan para investigar un incidente:
+
+- login correcto y fallido, con el usuario y la IP;
+- logout;
+- uso de una sesión revocada;
+- escrituras sobre productos.
+
+Los productos guardan `createdBy` y `updatedBy`, pero un borrado no deja rastro.
+
+- **Opción A (recomendada):**
+  - Un servicio `SecurityEvents` que escriba con el logger existente eventos `security.login.succeeded`, `security.login.failed`, `security.logout`, `security.session.revoked_used`, `security.product.created`, `security.product.updated` y `security.product.deleted`.
+  - Cada evento lleva usuario, IP, `requestId` y resultado, nunca la contraseña ni el token.
+  - Llegan a Loki por el pipeline que ya existe, y un panel del dashboard los muestra.
+  - Pruebas unitarias comprueban que cada evento se emite y que no incluye secretos.
+- **Opción B:**
+  - Una tabla `audit_events` en la base, de solo inserción.
+  - Se puede consultar desde la aplicación y no depende de la retención de los logs.
+  - Conviene si alguien tiene que auditar quién borró qué semanas después. Exige una migración.
+
+### SEG-12 · Listado sin paginación
+
+`GET /products` devuelve todos los productos en una respuesta. Con 109 filas no se nota; con un catálogo grande, cada petición consume memoria y CPU sin límite. El front filtra en el navegador sobre la lista completa, así que paginar cambia también la búsqueda.
+
+- **Opción A (recomendada):**
+  - Mantener la respuesta como lista, para no romper el contrato, la colección de Postman ni el front.
+  - Aceptar `limit` y `offset` opcionales.
+  - Imponer un tope fijo en el servidor, por ejemplo 1000 filas, aunque no se pidan.
+  - El total va en la cabecera `X-Total-Count`, expuesta por CORS.
+- **Opción B:**
+  - Paginación completa en el servidor: `?q=&page=&pageSize=`, con la respuesta `{ items, total }` y la búsqueda en SQL.
+  - Es lo correcto para un catálogo grande, pero rompe el contrato y obliga a cambiar el front, la colección y el ADR.
+
+### SEG-17 · Imágenes fijadas por etiqueta
+
+Una etiqueta como `node:22-alpine` puede apuntar mañana a otra imagen, y quien controle el registro puede cambiarla sin que cambie el repositorio.
+
+- **Opción A (recomendada):**
+  - Fijar por digest las imágenes del `Dockerfile` de la API (`node:22-alpine@sha256:…`), que es lo único que se entrega como artefacto.
+  - Dependabot ya vigila el ecosistema `docker`, y actualiza digest y etiqueta juntos.
+- **Opción B:**
+  - Fijar también por digest las imágenes del compose (`postgres`, `adminer`, `autoheal`, `otel-collector` y `otel-lgtm`).
+  - Es más completo, pero los PR de Dependabot se multiplican por imágenes que solo se usan en local.
+
+### SEG-19 · Protección de `main`
+
+El ruleset `main-required-checks` exige los 6 checks, pero no impide un force-push ni el borrado de `main`.
+
+- **Opción A (recomendada):** agregar al mismo ruleset las reglas `non_fast_forward` y `deletion`. Es configuración del repositorio, sin código: un `gh api` sobre el ruleset.
+- **Opción B:** además, la regla `pull_request` sin aprobaciones obligatorias. Así nadie puede empujar directo a `main`, sin bloquear a un único desarrollador. Exigir la rama al día (`strict`) es opcional: obliga a actualizar cada PR cuando entra otro.
+
+## Controles verificados
+
+Lo que se revisó y está bien, para no volver a revisarlo sin motivo:
+
+| OWASP | Control | Dónde |
+|---|---|---|
+| A01 | Toda ruta exige sesión salvo `@Public()`, y sin `@Can()` se deniega; el rol se lee de la base en cada petición | `app.module.ts`, `catalog.policies.ts`, `cookie-jwt.provider.ts` |
+| A01 | CORS solo para `CORS_ORIGIN`, con credenciales | `app.setup.ts` |
+| A02 | Toda variable de entorno es obligatoria y se valida al arrancar | `config/env.validation.ts` |
+| A04 | Contraseñas con bcrypt (costo 10); JWT HS256 con secreto del servidor de al menos 32 bytes, emisor, audiencia y expiración | `auth/`, `config/env.validation.ts` |
+| A05 | SQL siempre parametrizado; validación que rechaza campos no declarados; React escapa todo lo que muestra | `catalog-import.service.ts`, `common/validation.pipe.ts` |
+| A07 | Cookie `HttpOnly`, `SameSite=Strict` y `Secure` en producción; mismo mensaje y mismo tiempo para usuario inexistente y contraseña incorrecta | `auth/session-cookie.ts`, `auth/auth.service.ts` |
+| A09 | Logs sin cookies, `Authorization` ni credenciales en la URL | `observability/redaction.ts` |
+| A10 | Un error inesperado responde un mensaje genérico con `requestId`, sin SQL ni stack | `common/all-exceptions.filter.ts` |
+| A03 | Escaneo de secretos con protección al hacer push activo en el repositorio | Configuración de GitHub |
+
+## Cómo se mantiene
+
+- Al resolver un hallazgo, cambiar su estado y anotar el PR. Si el arreglo agrega una prueba, mencionarla: es lo que impide que vuelva.
+- Un hallazgo **aceptado** lleva el motivo. Si el motivo deja de valer (por ejemplo, el proyecto se despliega), vuelve a **abierto**.
+- `pnpm audit` corre en cada PR y cada lunes, y CodeQL cada miércoles. Una alerta nueva de cualquiera de los dos se agrega aquí si no se resuelve en el mismo PR.
