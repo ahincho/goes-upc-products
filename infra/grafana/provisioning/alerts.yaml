@@ -1,0 +1,155 @@
+# Alertas de la API (ADR-08), cargadas por provisioning al arrancar Grafana, igual que el dashboard.
+# El compose monta este archivo en la carpeta de provisioning de alerting de grafana/otel-lgtm.
+# Se editan aquí: Grafana no deja modificar en la interfaz una regla que viene de un archivo.
+#
+# No hay punto de contacto configurado: las alertas se ven en Grafana (Alerting > Alert rules), pero
+# no se envían. Para recibirlas, agregar un contact point (correo, Slack, webhook) en este archivo.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: catalogo-api
+    folder: Catálogo de Productos UPC
+    interval: 1m
+    rules:
+      # Readiness DOWN (no responde PostgreSQL) o la API dejó de reportar: caída, con la telemetría
+      # apagada o sin collector. Las dos cosas significan que no se sabe si la API atiende.
+      - uid: catalogo-api-down
+        title: API caída o sin reportar
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: last_over_time(health_status{job="catalogo-api", health_check="readiness"}[1m])
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: La API no está lista o no envía métricas
+          description: >-
+            El readiness está en DOWN (no responde PostgreSQL) o la API no envía métricas desde hace
+            más de un minuto. Revisar GET /health/ready y los logs de la API.
+
+      # Readiness DEGRADED: la API atiende, pero falla una dependencia no crítica (el collector).
+      - uid: catalogo-api-degraded
+        title: API degradada
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: last_over_time(health_status{job="catalogo-api", health_check="readiness"}[1m])
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: within_range, params: [0.5, 1.5] }
+        # Sin datos lo cubre la alerta anterior.
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: La API atiende, pero falla una dependencia no crítica
+          description: >-
+            El readiness está en DEGRADED desde hace 5 minutos. La API sigue respondiendo; revisar
+            qué dependencia falla en GET /health/ready y en los logs (readiness pasó a DEGRADED).
+
+      # Más del 5 % de las respuestas son 5xx durante 5 minutos.
+      - uid: catalogo-api-5xx
+        title: Respuestas 5xx por encima del 5 %
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                100 * sum(rate(http_server_request_duration_seconds_count{job="catalogo-api", http_response_status_code=~"5.."}[5m]))
+                / sum(rate(http_server_request_duration_seconds_count{job="catalogo-api", http_route!=""}[5m]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+        # Sin tráfico no hay tasa de errores: no es una alerta.
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Más del 5 % de las respuestas de la API son errores 5xx
+          description: >-
+            Revisar el panel Errores 5xx del dashboard, las trazas con status = error en Tempo y los
+            logs ERROR de la API.
+
+      # Latencia p95 de la API por encima de 1 s durante 10 minutos.
+      - uid: catalogo-api-latency
+        title: Latencia p95 por encima de 1 s
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job="catalogo-api", http_route!=""}[5m])))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [1] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: La API tarda más de 1 s en el 5 % más lento de las peticiones
+          description: >-
+            Revisar el panel Latencia p95 por ruta y SQL p95 del dashboard, y las trazas de más de
+            100 ms en Tempo.
