@@ -7,7 +7,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 - **Actualización:** 2026-12-02, sobre `main` en `868a86d`: SEG-13 resuelto en el [PR #24](https://github.com/ahincho/goes-upc-products/pull/24).
 - **Actualización:** 2026-12-02: SEG-09 resuelto en el [PR #30](https://github.com/ahincho/goes-upc-products/pull/30), con las contraseñas semilla tomadas de la configuración.
 - **Actualización:** 2026-12-02: SEG-19 resuelto en la configuración del repositorio. El ruleset de `main` bloquea el force-push y el borrado.
-- **Actualización:** 2026-12-02: SEG-10 resuelto, con un límite de intentos fallidos por cuenta y `TRUST_PROXY`.
+- **Actualización:** 2026-12-02: SEG-10 resuelto en el [PR #36](https://github.com/ahincho/goes-upc-products/pull/36), con un límite de intentos fallidos por cuenta y `TRUST_PROXY`.
 
 ## Resumen
 
@@ -33,7 +33,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 | SEG-07 | A10 | Una cookie de sesión mal codificada hacía responder 500 | Baja | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12): 401. e2e y prueba unitaria |
 | SEG-08 | — | Comentarios describían un `GET /auth/login` con la contraseña en la URL, que no existe | Info | Resuelto | [PR #12](https://github.com/ahincho/goes-upc-products/pull/12) |
 | SEG-09 | A07 | Usuarios semilla con la contraseña pública del enunciado en cualquier entorno | Alta si se despliega | Resuelto | [PR #30](https://github.com/ahincho/goes-upc-products/pull/30): contraseñas desde `SEED_ADMIN_PASSWORD` y `SEED_MANAGER_PASSWORD`; con `NODE_ENV=production` la API no arranca con las públicas. Prueba unitaria de `validateEnv` y prueba de humo de la imagen |
-| SEG-10 | A07 | Límite de intentos de login solo por IP, sin `trust proxy` ni bloqueo por cuenta | Media | Resuelto | `LoginAttemptsService`: 5 fallos en 15 minutos por cuenta, además de 10 intentos por minuto por IP. `TRUST_PROXY` obligatoria. Pruebas unitarias y e2e |
+| SEG-10 | A07 | Límite de intentos de login solo por IP, sin `trust proxy` ni bloqueo por cuenta | Media | Resuelto | [PR #36](https://github.com/ahincho/goes-upc-products/pull/36): `LoginAttemptsService`, 5 fallos en 15 minutos por cuenta, además de 10 intentos por minuto por IP. `TRUST_PROXY` obligatoria. Pruebas unitarias y e2e |
 | SEG-11 | A09 | Sin eventos de seguridad: quién inició o cerró sesión, desde qué IP, quién borró un producto | Media | Parcial | Desde el [PR #6](https://github.com/ahincho/goes-upc-products/pull/6) hay logs HTTP con `requestId` y redacción de cookies y credenciales; el 401 del login se registra sin usuario ni IP |
 | SEG-12 | A06 | `GET /products` devuelve todo el catálogo, sin paginación ni límite | Media | Abierto | `catalog/catalog.service.ts`, `listProducts()`. Relacionado con API-07 |
 | SEG-13 | A01 · A02 | Grafana aceptaba acceso anónimo **con rol Admin** y estaba publicado en `0.0.0.0:3300`; el collector, en `0.0.0.0:4318` | Alta | Resuelto | [PR #24](https://github.com/ahincho/goes-upc-products/pull/24): puertos en `127.0.0.1` y rol anónimo `Viewer`. El paso `check-compose-exposure` del CI falla si vuelve |
@@ -146,7 +146,7 @@ El ruleset `main-required-checks` exigía los 6 checks, pero no impedía un forc
 
 El login solo tenía un límite de 10 intentos por minuto por IP. Un atacante con muchas IP podía probar contraseñas de una cuenta sin tope, y detrás de un proxy, sin `trust proxy`, todos los clientes compartirían la IP del proxy.
 
-- **Cómo se resolvió** (opción A, con un ajuste):
+- **Cómo se resolvió** ([PR #36](https://github.com/ahincho/goes-upc-products/pull/36), opción A, con un ajuste):
   - `LoginAttemptsService` cuenta los intentos **fallidos** por cuenta: con 5 fallos en 15 minutos, la cuenta responde 429 hasta que termina la ventana, aunque llegue la contraseña correcta. Un login correcto reinicia la cuenta.
   - El ajuste: el documento proponía un segundo límite de `ThrottlerModule`, pero ese cuenta todos los intentos, no solo los fallidos, y bloquearía a un usuario legítimo que entra seguido.
   - El bloqueo se aplica a cualquier nombre de usuario, exista o no, con el mismo mensaje: el 429 no revela qué cuentas existen. Mayúsculas y espacios no cuentan como otra cuenta.
