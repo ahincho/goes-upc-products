@@ -4,7 +4,7 @@ Revisión de ciberseguridad de la aplicación ya construida: API NestJS, front N
 
 - **Referencia:** [OWASP Top 10:2025](https://owasp.org/Top10/).
 - **Primera revisión y verificación del estado:** 2026-12-01, sobre `main` en `3e90151`. Cada estado se comprobó leyendo el código de ese commit y, cuando se indica, con una prueba o una corrida del CI; no se dio por resuelto nada solo porque un PR lo decía.
-- **Última actualización:** 2026-12-01, sobre `main` en `868a86d`: SEG-13 resuelto.
+- **Actualización:** 2026-12-02, sobre `main` en `868a86d`: SEG-13 resuelto en el [PR #24](https://github.com/ahincho/goes-upc-products/pull/24).
 
 ## Resumen
 
