@@ -116,8 +116,9 @@ services:
     volumes:
       - ./infra/otel/collector.yaml:/etc/otelcol-contrib/collector.yaml:ro
     ports:
-      # OTLP/HTTP, el único transporte que usa la API.
-      - "4318:4318"
+      # OTLP/HTTP, el único transporte que usa la API. Solo en la interfaz local: desde la red se
+      # podría inyectar telemetría falsa. La API en contenedor usa la red interna del compose.
+      - "127.0.0.1:4318:4318"
     depends_on:
       - lgtm
     logging:
@@ -130,9 +131,13 @@ services:
     image: grafana/otel-lgtm:0.35.0
     container_name: prueba-upc-lgtm
     profiles: ["observability"]
+    environment:
+      # La imagen activa el acceso anónimo con rol Admin. Viewer deja ver el dashboard sin login,
+      # pero no administrar Grafana ni sus fuentes de datos.
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
     ports:
-      # Grafana. El 3000 y el 3001 son de la API y del front.
-      - "3300:3000"
+      # Grafana, solo en la interfaz local. El 3000 y el 3001 son de la API y del front.
+      - "127.0.0.1:3300:3000"
     volumes:
       # Dashboard "Catálogo de Productos UPC", cargado al arrancar (infra/grafana).
       - ./infra/grafana/provisioning/catalogo.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/catalogo.yaml:ro
