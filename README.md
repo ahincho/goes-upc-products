@@ -132,9 +132,9 @@ Volver a ejecutar la carga no duplica nada ni pisa las ediciones hechas desde el
 ## Pruebas
 
 ```bash
-pnpm test        # 64 pruebas unitarias: CSV, fechas, login, cookie, permisos, producto, errores, configuración
+pnpm test        # pruebas unitarias de la API (CSV, fechas, login, cookie, permisos, salud...) y del front (telemetría)
 pnpm test:cov    # las mismas, con el reporte de cobertura
-pnpm test:e2e    # 14 pruebas de punta a punta contra la API real (requiere pnpm db:up)
+pnpm test:e2e    # pruebas de punta a punta contra la API real (requiere pnpm db:up)
 ```
 
 HU-E1 queda cubierta sin base de datos: las unitarias prueban los campos obligatorios y el formato del UPC (`product-input.dto.spec.ts`, con el mismo `ValidationPipe` de la API), el 409 del UPC repetido (`all-exceptions.filter.spec.ts`), el login (`auth.service.spec.ts`) y los permisos por rol (`catalog.policies.spec.ts`).
@@ -245,7 +245,7 @@ Si ya tenías un `.env` o un `apps/web/.env`, agrega las variables `OTEL_*`, `GR
 | `pnpm load [ruta.csv]` | Carga inicial del CSV (por defecto `data/productos.csv`) |
 | `pnpm dev` | API y front en modo desarrollo |
 | `pnpm build` | Build de las dos apps |
-| `pnpm test` / `pnpm test:e2e` | Pruebas unitarias / de punta a punta de la API |
+| `pnpm test` / `pnpm test:e2e` | Pruebas unitarias de la API y del front / de punta a punta de la API |
 | `pnpm test:cov` | Pruebas unitarias con el reporte de cobertura (en `apps/api/coverage/`, ignorado por git) |
 | `pnpm lint` | Lint de las dos apps |
 
