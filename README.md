@@ -158,6 +158,8 @@ postman collection run "postman/collections/Catalogo UPC API" -e postman/environ
 postman collection lint "postman/collections/Catalogo UPC API"   # valida los YAML
 ```
 
+Cada corrida hace tres `POST /auth/login`, y la API acepta diez por minuto desde la misma IP ([SEG-10](docs/SEGURIDAD.md)): si se corre varias veces seguidas, el login responde 429 y fallan las peticiones que dependen de la sesión. Basta con esperar un minuto entre corridas.
+
 ## Salud y Docker (HU-E2)
 
 La salud tiene dos sondas con tres estados ([ADR-08](docs/ADR.md#adr-08--monitoreo)):

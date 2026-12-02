@@ -6,9 +6,10 @@ scripts:
   - type: afterResponse
     language: text/javascript
     code: |-
-      pm.test('responde 200', () => pm.response.to.have.status(200));
-      pm.test('la API y la base están UP', () => {
+      // Con la observabilidad encendida y el collector caído, el estado es DEGRADED y sigue en 200.
+      pm.test('responde 200 si está UP o DEGRADED', () => pm.response.to.have.status(200));
+      pm.test('la base está UP', () => {
         const b = pm.response.json();
-        pm.expect(b.status).to.eql('UP');
+        pm.expect(['UP', 'DEGRADED']).to.include(b.status);
         pm.expect(b.checks.database.status).to.eql('UP');
       });
