@@ -6,6 +6,7 @@ import { requestIdMiddleware } from './common/request-id.middleware.js';
 import { securityHeaders } from './common/security-headers.middleware.js';
 import { createValidationPipe } from './common/validation.pipe.js';
 import type { Env } from './config/env.validation.js';
+import { SecurityEvents } from './security/security-events.js';
 
 /** Lo que `main.ts` aplica a la app; las pruebas e2e lo reutilizan para probar la misma API. */
 export function configureApp(app: INestApplication): void {
@@ -27,5 +28,5 @@ export function configureApp(app: INestApplication): void {
     exposedHeaders: ['X-Request-Id'],
   });
   app.useGlobalPipes(createValidationPipe());
-  app.useGlobalFilters(new AllExceptionsFilter());
+  app.useGlobalFilters(new AllExceptionsFilter(app.get(SecurityEvents)));
 }

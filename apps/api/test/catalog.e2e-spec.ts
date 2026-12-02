@@ -4,11 +4,13 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
+import type { MockInstance } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { DEFAULT_CSV_FILE } from '../src/config/env.paths.js';
 import type { Env } from '../src/config/env.validation.js';
 import { CatalogImportService } from '../src/import/catalog-import.service.js';
+import { SecurityEvents } from '../src/security/security-events.js';
 
 /*
  * Pruebas de punta a punta contra la API real y la base del docker-compose (pnpm db:up).
@@ -23,6 +25,8 @@ let managerCookie: string;
 // Las contraseñas semilla vienen de la configuración (SEG-09), igual que en la carga.
 let adminPassword: string;
 let managerPassword: string;
+// Los eventos de seguridad (SEG-11) van a un log silenciado en las pruebas: se espía el servicio.
+let securityEvents: MockInstance<SecurityEvents['record']>;
 
 const api = () => request(app.getHttpServer());
 
@@ -47,6 +51,7 @@ beforeAll(async () => {
   app = moduleRef.createNestApplication();
   configureApp(app);
   await app.init();
+  securityEvents = vi.spyOn(app.get(SecurityEvents), 'record');
 
   const dataSource = app.get(DataSource);
   await dataSource.runMigrations();
@@ -113,6 +118,10 @@ describe('authentication (HU-03)', () => {
     const reused = await api().get('/auth/me').set('Cookie', session).expect(401);
     expect(reused.body.message).toBe('La sesión se cerró; inicia sesión de nuevo');
     await api().get('/products').set('Cookie', session).expect(401);
+
+    // Los dos quedan como eventos de seguridad (SEG-11).
+    expect(securityEvents).toHaveBeenCalledWith('security.logout', expect.objectContaining({ requestId: expect.any(String) }), expect.objectContaining({ username: 'admin@prueba.local' }));
+    expect(securityEvents).toHaveBeenCalledWith('security.session.revoked_used', expect.anything(), expect.objectContaining({ outcome: 'denied', userId: expect.any(Number) }));
   });
 
   it('revokes only that session: other sessions of the same user keep working', async () => {
@@ -146,6 +155,11 @@ describe('manager role (HU-04)', () => {
     await api().put(`/products/${before.body[0].id}`).set('Cookie', managerCookie).send(product()).expect(403);
     await api().delete(`/products/${before.body[0].id}`).set('Cookie', managerCookie).expect(403);
     await api().post('/load').set('Cookie', managerCookie).expect(403);
+    expect(securityEvents).toHaveBeenCalledWith(
+      'security.access.denied',
+      expect.anything(),
+      expect.objectContaining({ username: 'manager@prueba.local', method: 'POST', path: '/load' }),
+    );
 
     const after = await api().get('/products').set('Cookie', managerCookie);
     expect(after.body).toEqual(before.body);
@@ -177,7 +191,12 @@ describe('products CRUD (HU-02)', () => {
     expect(created.body).toMatchObject({ upcCode: TEST_UPC, addedBy: 'admin@prueba.local', modifiedBy: 'admin@prueba.local' });
     expect(created.body.dateAdded).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
 
+    await api().put(`/products/${created.body.id}`).set('Cookie', adminCookie).send({ ...product(), upcDescription: 'Editado e2e' }).expect(200);
     await api().delete(`/products/${created.body.id}`).set('Cookie', adminCookie).expect(204);
+    // Crear, editar y borrar dejan rastro con el usuario y el producto (SEG-11).
+    expect(securityEvents).toHaveBeenCalledWith('security.product.created', expect.anything(), expect.objectContaining({ username: 'admin@prueba.local', upcCode: TEST_UPC }));
+    expect(securityEvents).toHaveBeenCalledWith('security.product.updated', expect.anything(), expect.objectContaining({ username: 'admin@prueba.local', productId: created.body.id }));
+    expect(securityEvents).toHaveBeenCalledWith('security.product.deleted', expect.anything(), expect.objectContaining({ username: 'admin@prueba.local', productId: created.body.id }));
     const gone = await api().get(`/products/${created.body.id}`).set('Cookie', adminCookie).expect(404);
     expect(gone.body.message).toBe('El producto no existe');
   });
@@ -185,5 +204,6 @@ describe('products CRUD (HU-02)', () => {
   it('lets the admin run the load again through POST /load (API-05)', async () => {
     const response = await api().post('/load').set('Cookie', adminCookie).expect(200);
     expect(response.body.products.skipped).toBeGreaterThanOrEqual(109);
+    expect(securityEvents).toHaveBeenCalledWith('security.catalog.loaded', expect.anything(), expect.objectContaining({ username: 'admin@prueba.local', products: response.body.products }));
   });
 });

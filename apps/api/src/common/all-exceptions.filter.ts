@@ -4,6 +4,7 @@ import type { Response } from 'express';
 import { AuthenticationError } from '@nestjs/authentication';
 import { EntityNotFoundError, QueryFailedError } from 'typeorm';
 import { SESSION_REVOKED } from '../auth/cookie-jwt.provider.js';
+import { actor, type SecurityEvents, securityContext } from '../security/security-events.js';
 import type { AppRequest } from './app-request.js';
 import { formatUtc } from './utc-date.js';
 
@@ -52,6 +53,9 @@ const UNIQUE_MESSAGES: Record<string, string> = {
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger('Errors');
 
+  /** Con `securityEvents`, un 403 deja un evento de seguridad: alguien intentó algo sin permiso (SEG-11). */
+  constructor(private readonly securityEvents?: SecurityEvents) {}
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const req = http.getRequest<AppRequest>();
@@ -65,6 +69,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.error(`[${req.requestId}] ${req.method} ${path}: ${stack}`);
     } else {
       this.logger.warn(`[${req.requestId}] ${req.method} ${path} -> ${statusCode} ${message}`);
+    }
+    if (statusCode === HttpStatus.FORBIDDEN && this.securityEvents) {
+      this.securityEvents.record('security.access.denied', securityContext(req), {
+        outcome: 'denied',
+        ...(req.user ? actor(req.user) : {}),
+        method: req.method,
+        path,
+      });
     }
 
     const body: ErrorResponse = {
