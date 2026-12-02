@@ -1,0 +1,19 @@
+$kind: collection
+name: Catálogo UPC API
+description: |-
+  Peticiones de la API del Catálogo de Productos UPC, con pruebas de cada contrato.
+
+  La sesión es la cookie httpOnly catalogo_session que entrega POST /auth/login. Postman la guarda
+  en su cookie jar y la reenvía sola a localhost: no hay token ni headers de autenticación que copiar.
+
+  Ejecuta la colección en orden con el ambiente Local. Requiere la base levantada, las migraciones
+  y la carga aplicadas y la API en marcha (ver el README).
+auth:
+  type: noauth
+variables:
+  - key: product_id
+    value: ''
+    description: Id del producto que crea «Crear producto»; lo usan ver, actualizar y eliminar.
+  - key: new_upc
+    value: ''
+    description: UPC aleatorio de 12 dígitos que genera «Crear producto».

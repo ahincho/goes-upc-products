@@ -127,7 +127,7 @@ Volver a ejecutar la carga no duplica nada ni pisa las ediciones hechas desde el
 ## Pruebas
 
 ```bash
-pnpm test        # 62 pruebas unitarias: CSV, fechas, login, cookie, permisos, producto, errores, configuración
+pnpm test        # 64 pruebas unitarias: CSV, fechas, login, cookie, permisos, producto, errores, configuración
 pnpm test:cov    # las mismas, con el reporte de cobertura
 pnpm test:e2e    # 14 pruebas de punta a punta contra la API real (requiere pnpm db:up)
 ```
@@ -137,6 +137,19 @@ HU-E1 queda cubierta sin base de datos: las unitarias prueban los campos obligat
 Las e2e aplican las migraciones y la carga (las dos son idempotentes) y limpian lo que crean. Repiten esas reglas contra la API real y comprueban que no quedaron las trampas del PDF: no hay login por `GET`, el token del body se ignora y la auditoría del cliente se rechaza.
 
 **Vitest y no Jest:** NestJS 12 genera proyectos ESM con Vitest como runner. La API de pruebas es la misma de Jest (`describe`, `it`, `expect`); Jest sobre ESM requiere configuración experimental (ADR-13).
+
+### Colección de Postman
+
+[`postman/`](postman/) tiene la colección **Catálogo UPC API** en el formato v3 de Postman: un archivo YAML por petición, versionado junto al código. Recorre la salud, el login del admin, las categorías, el CRUD de productos (crea un producto con un UPC aleatorio y lo elimina), la carga, el manager (403 en las escrituras) y el cierre de sesión, con pruebas en cada petición.
+
+La sesión es la cookie httpOnly: Postman la guarda en su cookie jar tras el login y la reenvía sola. El ambiente [`Local`](postman/environments/Local.environment.yaml) trae la URL de la API y las credenciales de prueba.
+
+En la app de Postman, conecta el workspace a esta carpeta del repositorio para editar los mismos archivos y commitear los cambios con git. Desde la terminal, con el [Postman CLI](https://learning.postman.com/docs/postman-cli/postman-cli-installation/) y la API en marcha:
+
+```bash
+postman collection run "postman/collections/Catalogo UPC API" -e postman/environments/Local.environment.yaml
+postman collection lint "postman/collections/Catalogo UPC API"   # valida los YAML
+```
 
 ## Salud y Docker (HU-E2)
 
@@ -172,6 +185,7 @@ Ocupa el puerto 3000: no se corre a la vez que `pnpm dev`. Para el front, `pnpm 
 | `apps/api` | API NestJS: `auth/`, `catalog/`, `import/` (carga del CSV), `health/`, `database/` (migraciones) |
 | `apps/web` | Front Next.js: login, tabla, detalle, formulario |
 | `data/` | `productos.csv` entregado |
+| `postman/` | Colección de Postman (v3, YAML) y el ambiente `Local` |
 | `docs/` | [ADR](docs/ADR.md) y [observaciones del alcance](docs/observaciones/README.md) |
 | `ia/` | [Uso de IA](ia/README.md): prompts, planes y qué se aceptó, modificó o descartó |
 

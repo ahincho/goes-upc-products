@@ -1,0 +1,30 @@
+$kind: http-request
+name: "Iniciar sesión (manager)"
+method: POST
+url: '{{base_url}}/auth/login'
+order: 1000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "username": "{{manager_username}}",
+      "password": "{{manager_password}}"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 200', () => pm.response.to.have.status(200));
+      pm.test('entrega la sesión en una cookie httpOnly y SameSite=Strict', () => {
+        const cookie = pm.response.headers.all().map((h) => h.value).find((v) => /^catalogo_session=/.test(v));
+        pm.expect(cookie, 'Set-Cookie de catalogo_session').to.be.a('string');
+        pm.expect(cookie).to.match(/HttpOnly/i);
+        pm.expect(cookie).to.match(/SameSite=Strict/i);
+      });
+      pm.test('no devuelve el token en el body (SEC-05)', () => {
+        pm.expect(pm.response.json()).to.have.keys('user', 'expiresIn');
+      });
+      pm.test('el usuario es manager', () => pm.expect(pm.response.json().user.role).to.eql('manager'));

@@ -1,0 +1,25 @@
+name: Local
+values:
+  - key: base_url
+    value: 'http://localhost:3000'
+    enabled: true
+    type: default
+    description: API en local (pnpm dev o el perfil app del compose)
+  - key: admin_username
+    value: admin@prueba.local
+    enabled: true
+    type: default
+  - key: admin_password
+    value: 'Admin123!'
+    enabled: true
+    type: secret
+    description: Contraseña de prueba que crea la carga inicial (README, Credenciales de prueba)
+  - key: manager_username
+    value: manager@prueba.local
+    enabled: true
+    type: default
+  - key: manager_password
+    value: 'Manager123!'
+    enabled: true
+    type: secret
+    description: Contraseña de prueba que crea la carga inicial (README, Credenciales de prueba)

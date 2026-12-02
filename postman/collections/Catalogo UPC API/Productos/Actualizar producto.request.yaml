@@ -1,0 +1,25 @@
+$kind: http-request
+method: PUT
+url: '{{base_url}}/products/:id'
+order: 7000
+pathVariables:
+  - key: id
+    value: '{{product_id}}'
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "upcCode": "{{new_upc}}",
+      "upcDescription": "Producto de prueba Postman (editado)",
+      "categoryCode": "LAC",
+      "subCategoryCode": "LAC-LEC"
+    }
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 200', () => pm.response.to.have.status(200));
+      pm.test('guarda la descripción nueva', () => pm.expect(pm.response.json().upcDescription).to.eql('Producto de prueba Postman (editado)'));

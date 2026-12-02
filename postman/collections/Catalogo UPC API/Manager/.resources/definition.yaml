@@ -1,0 +1,4 @@
+$kind: collection
+name: "Manager (solo consulta)"
+description: "El manager lee pero no escribe: 403 en crear, editar y eliminar (HU-04)."
+order: 6000

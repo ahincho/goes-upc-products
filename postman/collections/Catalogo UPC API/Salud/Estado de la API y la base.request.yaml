@@ -1,0 +1,14 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/health'
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('responde 200', () => pm.response.to.have.status(200));
+      pm.test('la base responde', () => {
+        const b = pm.response.json();
+        pm.expect(b.status).to.eql('ok');
+        pm.expect(b.info.database.status).to.eql('up');
+      });

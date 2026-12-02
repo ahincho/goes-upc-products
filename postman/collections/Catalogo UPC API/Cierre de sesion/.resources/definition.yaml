@@ -1,0 +1,4 @@
+$kind: collection
+name: "Cierre de sesión"
+description: "POST /auth/logout borra la cookie; después la API responde 401 (HU-03 CA6, CU-03)."
+order: 7000
