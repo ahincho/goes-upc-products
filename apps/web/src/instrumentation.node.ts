@@ -6,6 +6,7 @@ import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import type { Attributes } from '@opentelemetry/api';
 import { NodeSDK, tracing } from '@opentelemetry/sdk-node';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
+import { registerBrowserSpanExporter } from './lib/browser-spans';
 
 /**
  * OpenTelemetry del servidor de Next.js. Exporta por OTLP/HTTP al collector:
@@ -70,5 +71,14 @@ if (config) {
     instrumentations: [new RuntimeNodeInstrumentation()],
   });
   sdk.start();
-  process.once('SIGTERM', () => void sdk.shutdown());
+
+  // Spans de las llamadas a la API hechas desde el navegador, como un servicio aparte en Tempo
+  // (catalogo-web-browser): el código corre en el navegador, no en este servidor (browser-spans.ts).
+  const browserSpans = new OTLPTraceExporter({ url: `${config.endpoint}/v1/traces` });
+  registerBrowserSpanExporter({
+    exporter: browserSpans,
+    resource: resourceFromAttributes({ [ATTR_SERVICE_NAME]: `${config.serviceName}-browser` }),
+  });
+
+  process.once('SIGTERM', () => void Promise.all([sdk.shutdown(), browserSpans.shutdown()]));
 }
