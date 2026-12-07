@@ -110,7 +110,7 @@ services:
   # y en el .env: OTEL_SDK_DISABLED=false. Grafana queda en http://localhost:3300.
   # Los puertos se publican solo en 127.0.0.1, como el resto: nada de esto se ve desde la red.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.162.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     container_name: prueba-upc-otel-collector
     profiles: ["observability"]
     restart: unless-stopped
