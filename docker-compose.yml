@@ -186,7 +186,7 @@ services:
   # Servidor de correo local para las alertas: recibe todo lo que envía Grafana y lo muestra en
   # http://localhost:8025, sin mandar nada fuera. Con un SMTP real en el .env no hace falta.
   mailpit:
-    image: axllent/mailpit:v1.33.1
+    image: axllent/mailpit:v1.34.1
     container_name: prueba-upc-mailpit
     profiles: ["observability"]
     restart: unless-stopped
