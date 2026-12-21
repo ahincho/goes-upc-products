@@ -26,7 +26,7 @@ services:
   # Opcional: cliente web para inspeccionar la base de datos.
   # Se levanta con: docker compose --profile tools up -d
   adminer:
-    image: adminer:4.8.1
+    image: adminer:5.5.0
     container_name: prueba-upc-adminer
     profiles: ["tools"]
     ports:
